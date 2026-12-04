@@ -2624,17 +2624,29 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const d = parseYmdLocal(iso);
 		return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 	}
-	function calEntryDays(e) { return e.full_or_half === 'covered' ? 0 : (e.full_or_half === 'full' ? 1 : 0.5); }
+	/** Days away from work, as the calendar shows it (covered leave counts by its length). */
+	function calEntryDays(e) { return calIsHalfDay(e) ? 0.5 : 1; }
 	function calEntryLabel(e) {
-		if (e.full_or_half === 'full') return 'Full day';
-		if (e.full_or_half === 'half') return 'Half day';
-		const how = calCoverText(e);
-		return how ? 'Covered (' + how + ')' : 'Covered';
+		return calIsHalfDay(e) ? 'Half day' : 'Full day';
 	}
-	/** How a covered leave was covered: "half day", "full day" or "09:00–13:00"; several covers joined with " + ". */
-	function calCoverText(e) {
-		return normalizeCovers(e.cover_details).map(c =>
-			c.kind === 'time' ? (c.from || '?') + '–' + (c.to || '?') : c.kind === 'half' ? 'half day' : 'full day').join(' + ');
+	/**
+	 * The calendar shows only half or full day, never covering details.
+	 * Covered leave does not store its own length, so it is read from the cover rows:
+	 * full = 1 day, half = ½ day, a time range of 8 h or more = 1 day (lieu-leave rule), shorter = ½ day.
+	 * Covers adding up to less than a full day mean a half day; no cover rows count as a full day.
+	 */
+	function calIsHalfDay(e) {
+		if (e.full_or_half === 'half') return true;
+		if (e.full_or_half !== 'covered') return false;
+		const covers = normalizeCovers(e.cover_details);
+		if (!covers.length) return false;
+		const hours = t => { const p = String(t || '').split(':'); return Number(p[0]) + (Number(p[1]) || 0) / 60; };
+		const days = covers.reduce((sum, c) => {
+			if (c.kind === 'half') return sum + 0.5;
+			if (c.kind === 'time') return sum + (hours(c.to) - hours(c.from) >= 8 ? 1 : 0.5);
+			return sum + 1;
+		}, 0);
+		return days < 1;
 	}
 	/** Cell background: one colour per person on leave, as equal stripes. */
 	function calStripes(people) {
@@ -2818,7 +2830,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			const u = perUser[id];
 			const dates = u.entries.map(e => {
 				const d = parseYmdLocal(e.date);
-				const tag = e.full_or_half === 'half' ? ' (½)' : e.full_or_half === 'covered' ? ' (covered' + (calCoverText(e) ? ', ' + calCoverText(e) : '') + ')' : '';
+				const tag = calIsHalfDay(e) ? ' (½)' : '';
 				return d.getDate() + ' ' + MONTHS[m].slice(0, 3) + tag;
 			});
 			return '<div class="cal-person"><span class="cal-dot" style="background:' + calColorFor(id) + '"></span><div>' +
