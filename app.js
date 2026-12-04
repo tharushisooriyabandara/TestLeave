@@ -137,6 +137,36 @@ app.delete('/api/entries/:id', async (req, res) => {
 	res.status(204).end();
 });
 
+// ── Company holidays (admins add them; everyone's calendar shows them) ──
+const HOLIDAY_FIELDS = ['id', 'date', 'name'];
+
+app.get('/api/holidays', async (req, res) => {
+	const { from, to } = req.query;
+	const [rows] = from && to
+		? await pool.query('SELECT id, `date`, name FROM company_holidays WHERE `date` BETWEEN ? AND ? ORDER BY `date`', [from, to])
+		: await pool.query('SELECT id, `date`, name FROM company_holidays ORDER BY `date`');
+	res.json(rows);
+});
+
+app.post('/api/holidays', async (req, res) => {
+	const row = pick(req.body, HOLIDAY_FIELDS);
+	if (!row.id || !row.date || !String(row.name || '').trim()) throw badRequest('id, date and name are required');
+	await pool.query('INSERT INTO company_holidays SET ?', [row]);
+	res.status(201).json({ id: row.id });
+});
+
+app.patch('/api/holidays/:id', async (req, res) => {
+	const patch = pick(req.body, HOLIDAY_FIELDS.filter(f => f !== 'id'));
+	if (!Object.keys(patch).length) throw badRequest('Nothing to update');
+	await pool.query('UPDATE company_holidays SET ? WHERE id = ?', [patch, req.params.id]);
+	res.json({ id: req.params.id });
+});
+
+app.delete('/api/holidays/:id', async (req, res) => {
+	await pool.query('DELETE FROM company_holidays WHERE id = ?', [req.params.id]);
+	res.status(204).end();
+});
+
 // The page shows `message` in its toasts, and matches "duplicate" to spot a taken PIN.
 app.use((err, req, res, next) => {
 	const status = err.status || (err.code === 'ER_DUP_ENTRY' ? 409 : err.sqlMessage ? 400 : 500);

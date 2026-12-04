@@ -43,6 +43,16 @@ CREATE TABLE IF NOT EXISTS leave_entries (
 	CONSTRAINT leave_entries_full_or_half_chk CHECK (full_or_half IN ('full', 'half', 'covered'))
 ) ENGINE=InnoDB;
 
+-- ── Company holidays (added by admins, shown on everyone's calendar) ──
+CREATE TABLE IF NOT EXISTS company_holidays (
+	id         VARCHAR(64)  NOT NULL,                    -- app generates 'hol_<timestamp>_<rand>'
+	`date`     DATE         NOT NULL,
+	name       VARCHAR(120) NOT NULL,
+	created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	PRIMARY KEY (id),
+	KEY company_holidays_date_idx (`date`)
+) ENGINE=InnoDB;
+
 -- ── First admin ─────────────────────────────────────────────────
 -- The app has no sign-up screen: only an admin can add users. Seed one admin,
 -- then sign in with this PIN and change it under Edit profile.

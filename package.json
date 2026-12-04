@@ -10,6 +10,7 @@
     "migrate-study-leave": "node scripts/migrate-study-leave.js",
     "migrate-entry-note": "node scripts/migrate-entry-note.js",
     "migrate-cover-details": "node scripts/migrate-cover-details.js",
+    "migrate-company-holidays": "node scripts/migrate-company-holidays.js",
     "import-supabase": "node scripts/import-from-supabase.js",
     "import-backup": "node scripts/import-pg-backup.js"
   },

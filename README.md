@@ -35,6 +35,16 @@ Delivergate leave tracker. The page (`index.html`) is served by a small Node ser
 
 Always open the page through the server. Opening `index.html` directly as a file won't work, because the page loads its data from the server's `/api` routes.
 
+## Updating an existing database
+
+New features sometimes need a database change. On a database created before the change, run the matching command once (each is safe to re-run):
+
+| Command | Adds |
+|---|---|
+| `npm run migrate-company-holidays` | Company holidays that admins add and everyone's calendar shows |
+
+A database created with `npm run setup-db` after the change already has it.
+
 ## Moving existing data from Supabase
 
 After step 3, run:

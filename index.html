@@ -207,6 +207,17 @@
 		.cal-hol-dots { position: absolute; left: 0; right: 0; bottom: 2px; display: flex; justify-content: center; gap: 2px; pointer-events: none; }
 		.cal-hol-dots i { width: 5px; height: 5px; border-radius: 50%; box-shadow: 0 0 0 1px #fff; }
 		.cal-hol-dots i.poya, .cal-legend i.poya { background: #d4a017; }
+		.cal-hol-dots i.company, .cal-legend i.company { background: #0f766e; }
+		.cal-legend i.company { border-radius: 50%; }
+		.cal-hol.company { color: #0f766e; }
+		.cal-large .cal-day.hol-company { background: #e3f4f1; }
+		.cal-person .cal-dot.company { background: #0f766e; }
+		.hol-admin-form { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: flex-end; margin-bottom: 0.75rem; }
+		.hol-admin-form .form-row { margin: 0; }
+		.hol-admin-form .form-row input { max-width: none; }
+		.hol-admin-form .hol-name-row { flex: 1 1 220px; }
+		#companyHolidaysTable td { padding: 0.45rem; border-bottom: 1px solid #eee; }
+		#companyHolidaysTable tr.past td { color: #999; }
 		.cal-hol-dots i.merc, .cal-legend i.merc { background: #c62828; }
 		.cal-legend i.poya, .cal-legend i.merc { border-radius: 50%; }
 		.cal-large .cal-hol-dots { display: none; }
@@ -353,6 +364,33 @@
 	</div>
 </div>
 
+<div id="companyHolidaysModal" class="modal-overlay" aria-hidden="true">
+	<div class="modal-card modal-wide">
+		<h3>Company holidays</h3>
+		<p class="sub" style="margin-top:-0.5rem;">Holidays added here show on everyone’s leave calendar, next to the Sri Lankan Poya and mercantile holidays.</p>
+		<input type="hidden" id="companyHolidayEditId" value="">
+		<div class="hol-admin-form">
+			<div class="form-row">
+				<label for="companyHolidayDate">Date</label>
+				<input type="date" id="companyHolidayDate">
+			</div>
+			<div class="form-row hol-name-row">
+				<label for="companyHolidayName">Name</label>
+				<input type="text" id="companyHolidayName" maxlength="120" placeholder="e.g. Company anniversary">
+			</div>
+			<button type="button" class="btn btn-primary" id="companyHolidaySaveBtn">Add holiday</button>
+			<button type="button" class="btn-ghost" id="companyHolidayCancelEditBtn" style="display:none;margin-left:0;">Cancel edit</button>
+		</div>
+		<table id="companyHolidaysTable">
+			<thead><tr><th>Date</th><th>Name</th><th></th></tr></thead>
+			<tbody id="companyHolidaysTableBody"><tr><td colspan="3" class="sub">Loading…</td></tr></tbody>
+		</table>
+		<div class="modal-actions">
+			<button type="button" class="btn btn-ghost" id="companyHolidaysCloseBtn">Close</button>
+		</div>
+	</div>
+</div>
+
 <div id="manageCareerModal" class="modal-overlay" aria-hidden="true">
 	<div class="modal-card modal-wide">
 		<h3>Career timeline — <span id="manageCareerForName">—</span></h3>
@@ -476,6 +514,7 @@
 		<span style="flex:1;min-width:0.5rem;"></span>
 		<button type="button" class="btn-ghost" id="editProfileBtn">Reset Profile</button>
 		<button type="button" class="btn-ghost" id="manageLeaveYearsBtn" style="display:none;">Leave years</button>
+		<button type="button" class="btn-ghost" id="companyHolidaysBtn" style="display:none;">Company holidays</button>
 		<button type="button" class="btn-ghost" id="adminUsersBtn" style="display:none;">Manage users</button>
 		<button type="button" class="btn-ghost" id="logoutBtn">Switch user</button>
 	</div>
@@ -751,6 +790,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const adm = isAdmin();
 		const usersBtn = document.getElementById('adminUsersBtn');
 		if (usersBtn) usersBtn.style.display = adm ? 'inline-block' : 'none';
+		const holBtn = document.getElementById('companyHolidaysBtn');
+		if (holBtn) holBtn.style.display = adm ? 'inline-block' : 'none';
 		const leaveYearsBtn = document.getElementById('manageLeaveYearsBtn');
 		if (leaveYearsBtn) leaveYearsBtn.style.display = adm ? 'inline-block' : 'none';
 		const badge = document.getElementById('adminBadge');
@@ -1528,6 +1569,111 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			tbody.innerHTML = '<tr><td colspan="6" class="sub">Could not load users: ' + escHtml(err.message) + '</td></tr>';
 			showToast('Load users failed: ' + err.message, true);
 		}
+	}
+
+	// ── Company holidays (admin) ───────────────────────────────────
+	let companyHolidaysList = [];
+
+	function openCompanyHolidaysModal(open) {
+		const m = document.getElementById('companyHolidaysModal');
+		if (!m) return;
+		m.classList.toggle('open', !!open);
+		m.setAttribute('aria-hidden', open ? 'false' : 'true');
+		clearCompanyHolidayForm();
+		if (open) {
+			refreshCompanyHolidaysList();
+			document.getElementById('companyHolidayDate').focus();
+		}
+	}
+
+	function clearCompanyHolidayForm() {
+		document.getElementById('companyHolidayEditId').value = '';
+		document.getElementById('companyHolidayDate').value = '';
+		document.getElementById('companyHolidayName').value = '';
+		document.getElementById('companyHolidaySaveBtn').textContent = 'Add holiday';
+		document.getElementById('companyHolidayCancelEditBtn').style.display = 'none';
+	}
+
+	async function refreshCompanyHolidaysList() {
+		const tbody = document.getElementById('companyHolidaysTableBody');
+		tbody.innerHTML = '<tr><td colspan="3" class="sub">Loading…</td></tr>';
+		try {
+			const rows = await apiFetch('/holidays', { method: 'GET' });
+			companyHolidaysList = Array.isArray(rows) ? rows : [];
+		} catch (err) {
+			tbody.innerHTML = '<tr><td colspan="3" class="sub">Could not load company holidays: ' + escHtml(err.message) +
+				'. If this is a new feature on your server, run <code>npm run migrate-company-holidays</code>.</td></tr>';
+			return;
+		}
+		if (!companyHolidaysList.length) {
+			tbody.innerHTML = '<tr><td colspan="3" class="sub">No company holidays yet.</td></tr>';
+			return;
+		}
+		// Upcoming first (soonest at the top), then past ones (most recent first, greyed).
+		const today = fmtIsoLocal(new Date());
+		const day = x => String(x.date).slice(0, 10);
+		const upcoming = companyHolidaysList.filter(x => day(x) >= today).sort((a, b) => day(a).localeCompare(day(b)));
+		const past = companyHolidaysList.filter(x => day(x) < today).sort((a, b) => day(b).localeCompare(day(a)));
+		tbody.innerHTML = upcoming.concat(past).map(x =>
+			'<tr' + (day(x) < today ? ' class="past"' : '') + '>' +
+			'<td style="white-space:nowrap;">' + escHtml(calFmtDate(day(x))) + '</td>' +
+			'<td>' + escHtml(x.name) + '</td>' +
+			'<td style="white-space:nowrap;text-align:right;">' +
+			'<button type="button" class="btn-edit company-hol-edit" data-id="' + escHtml(x.id) + '">Edit</button>' +
+			'<button type="button" class="btn-danger company-hol-delete" data-id="' + escHtml(x.id) + '">Delete</button></td></tr>').join('');
+		tbody.querySelectorAll('.company-hol-edit').forEach(btn => {
+			btn.onclick = () => {
+				const x = companyHolidaysList.find(r => r.id === btn.getAttribute('data-id'));
+				if (!x) return;
+				document.getElementById('companyHolidayEditId').value = x.id;
+				document.getElementById('companyHolidayDate').value = day(x);
+				document.getElementById('companyHolidayName').value = x.name;
+				document.getElementById('companyHolidaySaveBtn').textContent = 'Update holiday';
+				document.getElementById('companyHolidayCancelEditBtn').style.display = 'inline-block';
+				document.getElementById('companyHolidayName').focus();
+			};
+		});
+		tbody.querySelectorAll('.company-hol-delete').forEach(btn => {
+			btn.onclick = async () => {
+				const x = companyHolidaysList.find(r => r.id === btn.getAttribute('data-id'));
+				if (!x || !confirm('Delete the company holiday "' + x.name + '" on ' + calFmtDate(day(x)) + '?')) return;
+				try {
+					await apiFetch('/holidays/' + encodeURIComponent(x.id), { method: 'DELETE' });
+					showToast('Company holiday deleted.');
+					if (document.getElementById('companyHolidayEditId').value === x.id) clearCompanyHolidayForm();
+					await refreshCompanyHolidaysList();
+					loadCalendarData(true);
+				} catch (err) {
+					showToast('Delete failed: ' + err.message, true);
+				}
+			};
+		});
+	}
+
+	async function saveCompanyHoliday() {
+		const id = document.getElementById('companyHolidayEditId').value;
+		const date = document.getElementById('companyHolidayDate').value;
+		const name = document.getElementById('companyHolidayName').value.trim();
+		if (!date) { showToast('Pick the holiday date.', true); return; }
+		if (!name) { showToast('Enter the holiday name.', true); return; }
+		const btn = document.getElementById('companyHolidaySaveBtn');
+		btn.disabled = true;
+		try {
+			if (id) {
+				await apiFetch('/holidays/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ date, name }) });
+				showToast('Company holiday updated.');
+			} else {
+				const newId = 'hol_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+				await apiFetch('/holidays', { method: 'POST', body: JSON.stringify({ id: newId, date, name }) });
+				showToast('Company holiday added.');
+			}
+			clearCompanyHolidayForm();
+			await refreshCompanyHolidaysList();
+			loadCalendarData(true);
+		} catch (err) {
+			showToast('Save failed: ' + err.message, true);
+		}
+		btn.disabled = false;
 	}
 
 	function openAdminResetPinModal(open, profileId, displayName) {
@@ -2726,26 +2872,44 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	SL_HOLIDAY_LIST.forEach(([date, kind, name]) => {
 		SL_HOLIDAYS[date] = { name, poya: kind.includes('P'), merc: kind.includes('M') };
 	});
-	function calHolidayType(hol) {
-		return hol.poya && hol.merc ? 'Poya & mercantile holiday' : hol.poya ? 'Full Moon Poya day' : 'Mercantile holiday';
+	/** Holidays on a date: { sl: Poya/mercantile entry or null, company: [names] }, or null if none. */
+	function calHolidayOn(iso) {
+		const sl = SL_HOLIDAYS[iso] || null;
+		const company = calState.companyHol[iso] || [];
+		return sl || company.length ? { sl, company } : null;
+	}
+	function calHolidayType(sl) {
+		return sl.poya && sl.merc ? 'Poya & mercantile holiday' : sl.poya ? 'Full Moon Poya day' : 'Mercantile holiday';
+	}
+	function calHolidayNames(hol) {
+		return (hol.sl ? [hol.sl.name] : []).concat(hol.company);
+	}
+	/** Day tint in the large calendar: mercantile, then company, then Poya. */
+	function calHolidayClass(hol) {
+		return hol.sl && hol.sl.merc ? 'hol-merc' : hol.company.length ? 'hol-company' : 'hol-poya';
 	}
 	/** Sidebar: small dots at the bottom of the day. */
 	function calHolidayDotsHtml(hol) {
 		if (!hol) return '';
-		return '<span class="cal-hol-dots" aria-hidden="true">' + (hol.poya ? '<i class="poya"></i>' : '') + (hol.merc ? '<i class="merc"></i>' : '') + '</span>';
+		return '<span class="cal-hol-dots" aria-hidden="true">' +
+			(hol.sl && hol.sl.poya ? '<i class="poya"></i>' : '') + (hol.sl && hol.sl.merc ? '<i class="merc"></i>' : '') +
+			(hol.company.length ? '<i class="company"></i>' : '') + '</span>';
 	}
-	/** Large calendar: the holiday name under the date. */
+	/** Large calendar: the holiday names under the date. */
 	function calHolidayTagHtml(hol) {
 		if (!hol) return '';
-		return '<span class="cal-hol ' + (hol.merc ? 'merc' : 'poya') + '" title="' + escHtml(hol.name + ' — ' + calHolidayType(hol)) + '">' +
-			(hol.poya ? '🌕 ' : '') + escHtml(hol.name.replace(' Full Moon Poya Day', ' Poya')) + '</span>';
+		const sl = hol.sl;
+		return (sl ? '<span class="cal-hol ' + (sl.merc ? 'merc' : 'poya') + '" title="' + escHtml(sl.name + ' — ' + calHolidayType(sl)) + '">' +
+				(sl.poya ? '🌕 ' : '') + escHtml(sl.name.replace(' Full Moon Poya Day', ' Poya')) + '</span>' : '') +
+			hol.company.map(n => '<span class="cal-hol company" title="' + escHtml(n + ' — Company holiday') + '">' + escHtml(n) + '</span>').join('');
 	}
-	function calHolidayLegendHtml(hasPoya, hasMerc) {
-		if (!hasPoya && !hasMerc) return '';
+	function calHolidayLegendHtml(hasPoya, hasMerc, hasCompany) {
+		if (!hasPoya && !hasMerc && !hasCompany) return '';
 		return '<div class="cal-legend">' + (hasPoya ? '<span><i class="poya"></i>Poya day</span>' : '') +
-			(hasMerc ? '<span><i class="merc"></i>Mercantile holiday</span>' : '') + '</div>';
+			(hasMerc ? '<span><i class="merc"></i>Mercantile holiday</span>' : '') +
+			(hasCompany ? '<span><i class="company"></i>Company holiday</span>' : '') + '</div>';
 	}
-	const calState = { view: 'month', year: new Date().getFullYear(), month: new Date().getMonth(), selected: null, loadedKey: null, leaveYearNum: null, allByDate: {}, byDate: {}, names: {}, colorIndex: {}, coverByDate: {}, meMode: true, large: false };
+	const calState = { view: 'month', year: new Date().getFullYear(), month: new Date().getMonth(), selected: null, loadedKey: null, leaveYearNum: null, allByDate: {}, byDate: {}, names: {}, colorIndex: {}, coverByDate: {}, companyHol: {}, meMode: true, large: false };
 
 	/** Me mode shows only the signed-in user's leave; otherwise everyone's. */
 	/** Whose leave Me mode shows: the signed-in user, or the person an admin picked under "Leave records for". */
@@ -2923,10 +3087,13 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const body = document.getElementById('calBody');
 		if (calState.loadedKey !== key && body) body.innerHTML = '<p class="sub">Loading calendar…</p>';
 		try {
-			const [profiles, entries] = await Promise.all([
+			const [profiles, entries, holidays] = await Promise.all([
 				fetchAllProfiles(),
 				// No user_id: the API returns every user's entries in the range.
-				apiFetch('/entries?' + new URLSearchParams({ from: range.from, to: range.to }), { method: 'GET' })
+				apiFetch('/entries?' + new URLSearchParams({ from: range.from, to: range.to }), { method: 'GET' }),
+				// Company holidays; if the table is not there yet (migration not run) the calendar still works.
+				apiFetch('/holidays?' + new URLSearchParams({ from: range.from, to: range.to }), { method: 'GET' })
+					.catch(err => { console.warn('Company holidays not loaded: ' + err.message); return []; })
 			]);
 			const now = calFetchRange();
 			if (now.from + '_' + now.to !== key) return; // user navigated away while loading
@@ -2941,6 +3108,11 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			Object.values(byDate).forEach(list => list.sort((a, b) =>
 				String(names[a.user_id] || '').localeCompare(String(names[b.user_id] || ''), undefined, { sensitivity: 'base' })));
 			calState.names = names;
+			calState.companyHol = {};
+			(holidays || []).forEach(x => {
+				const d = String(x.date || '').slice(0, 10);
+				if (d) (calState.companyHol[d] = calState.companyHol[d] || []).push(x.name);
+			});
 			const joinYears = (profiles || []).map(p => parseInt(String(p.join_date || '').slice(0, 4), 10)).filter(n => n > 1900);
 			calState.minYear = joinYears.length ? Math.min.apply(null, joinYears) : null;
 			calState.colorIndex = {};
@@ -2983,24 +3155,28 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		for (let i = 0; i < lead; i++) html += '<div class="cal-day other"></div>';
 		const monthUsers = {};
 		let monthCoverColor = '';
-		let monthPoya = false, monthMerc = false;
+		let monthPoya = false, monthMerc = false, monthCompany = false;
 		for (let d = 1; d <= daysInMonth; d++) {
 			const iso = calYmd(y, m, d);
-			const hol = SL_HOLIDAYS[iso];
-			if (hol) { monthPoya = monthPoya || hol.poya; monthMerc = monthMerc || hol.merc; }
+			const hol = calHolidayOn(iso);
+			if (hol) {
+				monthPoya = monthPoya || !!(hol.sl && hol.sl.poya);
+				monthMerc = monthMerc || !!(hol.sl && hol.sl.merc);
+				monthCompany = monthCompany || hol.company.length > 0;
+			}
 			const dow = new Date(y, m, d).getDay();
 			const people = calPeopleOn(iso);
 			people.forEach(e => { monthUsers[e.user_id] = true; });
 			const cls = ['cal-day'];
 			if (dow === 0 || dow === 6) cls.push('weekend');
 			if (people.length && !calState.large) cls.push('has');
-			if (hol) cls.push(hol.merc ? 'hol-merc' : 'hol-poya');
+			if (hol) cls.push(calHolidayClass(hol));
 			if (iso === todayIso) cls.push('today');
 			if (iso === sel) cls.push('selected');
 			const covers = calState.coverByDate[iso] || [];
 			const coverColor = covers.length ? calColorFor(covers[0].entry.user_id) : '';
 			if (covers.length && !people.length) cls.push('cover');
-			const names = (hol ? [hol.name] : []).concat(people.map(e => calNameFor(e.user_id) + ' (' + calEntryDays(e) + ')'))
+			const names = (hol ? calHolidayNames(hol) : []).concat(people.map(e => calNameFor(e.user_id) + ' (' + calEntryDays(e) + ')'))
 				.concat(covers.map(x => 'Covering day (' + calCoverLabel(x.cover) + ') for leave on ' + calShortDate(x.entry.date)))
 				.join(', ');
 			const meLarge = calState.large && calState.meMode;
@@ -3025,7 +3201,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				? '<div class="cal-legend"><span><i style="background:' + meColor + '"></i>Leave day</span>' +
 					'<span><i style="background:' + calTint(meColor) + ';outline:1px dashed ' + meColor + '"></i>Covering day</span></div>'
 				: calLegendHtml(Object.keys(monthUsers), monthCoverColor));
-		html += calHolidayLegendHtml(monthPoya, monthMerc);
+		html += calHolidayLegendHtml(monthPoya, monthMerc, monthCompany);
 		const body = document.getElementById('calBody');
 		body.innerHTML = html;
 		body.querySelectorAll('button.cal-day').forEach(btn => {
@@ -3141,15 +3317,17 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const s = calState.selected;
 		const hide = () => { box.style.display = 'none'; box.innerHTML = ''; };
 		if (!s || s.kind !== 'day' || calState.view !== 'month') return hide();
-		const hol = SL_HOLIDAYS[s.date];
+		const hol = calHolidayOn(s.date);
 		if (!hol && !(calState.byDate[s.date] || []).length && !(calState.coverByDate[s.date] || []).length) return hide();
 		const who = !calState.meMode ? 'On leave' : calViewingOther() ? escHtml(calMeName()) + '’s leave' : 'My leave';
 		box.style.display = 'block';
 		const list = calState.byDate[s.date] || [];
 		const covers = calState.coverByDate[s.date] || [];
 		box.innerHTML = '<h4>' + (list.length || covers.length ? who + ' — ' : '') + escHtml(calFmtDate(s.date)) + '</h4>' +
-			(hol ? '<div class="cal-person"><span class="cal-dot ' + (hol.merc ? 'merc' : 'poya') + '"></span><div>' +
-				'<div class="who">' + escHtml(hol.name) + '</div><div class="what">' + calHolidayType(hol) + '</div></div></div>' : '') +
+			(hol && hol.sl ? '<div class="cal-person"><span class="cal-dot ' + (hol.sl.merc ? 'merc' : 'poya') + '"></span><div>' +
+				'<div class="who">' + escHtml(hol.sl.name) + '</div><div class="what">' + calHolidayType(hol.sl) + '</div></div></div>' : '') +
+			(hol ? hol.company.map(n => '<div class="cal-person"><span class="cal-dot company"></span><div>' +
+				'<div class="who">' + escHtml(n) + '</div><div class="what">Company holiday</div></div></div>').join('') : '') +
 			list.map(e =>
 				'<div class="cal-person"><span class="cal-dot" style="background:' + calColorFor(e.user_id) + '"></span><div>' +
 				'<div class="who">' + escHtml(calNameFor(e.user_id)) + '</div>' +
@@ -3287,6 +3465,14 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		});
 
 		document.getElementById('adminUsersBtn').onclick = () => openAdminUsersModal(true);
+		document.getElementById('companyHolidaysBtn').onclick = () => openCompanyHolidaysModal(true);
+		document.getElementById('companyHolidaysCloseBtn').onclick = () => openCompanyHolidaysModal(false);
+		document.getElementById('companyHolidaySaveBtn').onclick = saveCompanyHoliday;
+		document.getElementById('companyHolidayCancelEditBtn').onclick = clearCompanyHolidayForm;
+		document.getElementById('companyHolidayName').addEventListener('keydown', ev => { if (ev.key === 'Enter') saveCompanyHoliday(); });
+		document.getElementById('companyHolidaysModal').addEventListener('click', function(ev) {
+			if (ev.target === this) openCompanyHolidaysModal(false);
+		});
 		document.getElementById('adminUsersCloseBtn').onclick = () => openAdminUsersModal(false);
 		document.getElementById('adminUsersRefreshBtn').onclick = () => refreshAdminUsersList();
 		document.getElementById('adminAddUserBtn').onclick = () => openAddUserModal(true);
