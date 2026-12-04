@@ -115,6 +115,7 @@
 		@media (max-width: 900px) { .sidebar-cal { max-width: 420px; } }
 		.cal-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; margin-bottom: 0.4rem; }
 		.cal-nav .btn-ghost { margin-left: 0; padding: 0.15rem 0.55rem; font-size: 1rem; line-height: 1.3; }
+		.cal-nav .btn-ghost:disabled { opacity: 0.35; cursor: not-allowed; background: transparent; }
 		.cal-title { flex: 1; background: none; border: none; font-size: 0.95rem; font-weight: 700; color: var(--primary); padding: 0.2rem 0.3rem; margin: 0; text-align: center; }
 		.cal-sub-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; margin-bottom: 0.5rem; }
 		.cal-sub-nav .btn-ghost { margin-left: 0; padding: 0.2rem 0.6rem; font-size: 0.78rem; }
@@ -2860,6 +2861,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			Object.values(byDate).forEach(list => list.sort((a, b) =>
 				String(names[a.user_id] || '').localeCompare(String(names[b.user_id] || ''), undefined, { sensitivity: 'base' })));
 			calState.names = names;
+			const joinYears = (profiles || []).map(p => parseInt(String(p.join_date || '').slice(0, 4), 10)).filter(n => n > 1900);
+			calState.minYear = joinYears.length ? Math.min.apply(null, joinYears) : null;
 			calState.colorIndex = {};
 			(profiles || []).slice()
 				.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }) || String(a.id).localeCompare(String(b.id)))
@@ -2886,6 +2889,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			? 'Click a marked day to see its details.'
 			: 'Click a month to see who is on leave that month.';
 		if (isMonth) renderCalendarMonth(); else renderCalendarYear();
+		calUpdateArrows();
 		renderCalendarDetails();
 	}
 
@@ -2954,7 +2958,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		if (!calState.meMode || calState.view !== 'year') return null;
 		const periods = getLeaveYearPeriods();
 		if (!periods.length) return null;
-		let p = periods.find(x => x.leaveYearNum === calState.leaveYearNum);
+		let p = calAvailableLeaveYears().find(x => x.leaveYearNum === calState.leaveYearNum);
 		if (!p) {
 			const today = fmtIsoLocal(new Date());
 			p = findLeavePeriodForDate(today) || (today < periods[0].from ? periods[0] : periods[periods.length - 1]);
@@ -3065,15 +3069,40 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			covers.map(calCoverRowHtml).join('');
 	}
 
+	/** Leave years the Me mode year view can show: those that have started (at least the 1st). */
+	function calAvailableLeaveYears() {
+		const today = fmtIsoLocal(new Date());
+		const periods = getLeaveYearPeriods().slice().sort((a, b) => a.leaveYearNum - b.leaveYearNum);
+		const started = periods.filter(p => p.from <= today);
+		return started.length ? started : periods.slice(0, 1);
+	}
+	function calCanShift(delta) {
+		if (calState.view === 'month') return true;
+		const ly = calLeaveYearPeriod();
+		if (ly) return calAvailableLeaveYears().some(p => p.leaveYearNum === ly.leaveYearNum + delta);
+		const y = calState.year + delta;
+		if (delta < 0) return calState.minYear == null || y >= calState.minYear;
+		return y <= new Date().getFullYear();
+	}
+	function calUpdateArrows() {
+		[['calPrevBtn', -1], ['calNextBtn', 1]].forEach(([id, d]) => {
+			const btn = document.getElementById(id);
+			if (!btn) return;
+			const ok = calCanShift(d);
+			btn.disabled = !ok;
+			btn.title = ok ? '' : (d < 0 ? 'No earlier year' : 'No later year');
+		});
+	}
+
 	function calShift(delta) {
+		if (!calCanShift(delta)) return;
 		if (calState.view === 'month') {
 			calState.month += delta;
 			if (calState.month < 0) { calState.month = 11; calState.year--; }
 			if (calState.month > 11) { calState.month = 0; calState.year++; }
 		} else if (calLeaveYearPeriod()) {
-			const periods = getLeaveYearPeriods();
 			const cur = calLeaveYearPeriod();
-			const next = periods.find(p => p.leaveYearNum === cur.leaveYearNum + delta);
+			const next = calAvailableLeaveYears().find(p => p.leaveYearNum === cur.leaveYearNum + delta);
 			if (!next) return; // no earlier / later leave year
 			calState.leaveYearNum = next.leaveYearNum;
 			calState.year = parseYmdLocal(next.from).getFullYear();
