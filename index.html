@@ -1335,7 +1335,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		if (pinInp) pinInp.value = '';
 		const tbody = document.getElementById('leaveListBody');
 		if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="sub">Sign in with your PIN to load records.</td></tr>';
-		calState.loadedYear = null;
+		calState.loadedKey = null;
+		calState.leaveYearNum = null;
 		calState.allByDate = {};
 		calState.byDate = {};
 		openCalLarge(false);
@@ -1862,6 +1863,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const jd = opt && opt.getAttribute('data-join-date');
 		if (joinInp && jd && jd.length >= 10) joinInp.value = jd.slice(0, 10);
 		if (sel && sel.value === getUserId()) setJoinDate(joinInp.value);
+		calState.leaveYearNum = null;
 		calApplyFilter();
 		renderCalendar();
 		refreshCareerSidebar().then(() => {
@@ -2610,7 +2612,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	// ── Team leave calendar ────────────────────────────────────────
 	const CAL_COLORS = ['#1f77b4','#e6194b','#2e9e44','#f58231','#911eb4','#0fa3b1','#d6339b','#9a6324','#3f51b5','#808000','#800000','#00897b','#e6a800','#5d6d7e','#6d4c41','#ad1457'];
 	const CAL_DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-	const calState = { view: 'month', year: new Date().getFullYear(), month: new Date().getMonth(), selected: null, loadedYear: null, allByDate: {}, byDate: {}, names: {}, colorIndex: {}, coverByDate: {}, meMode: true, large: false };
+	const calState = { view: 'month', year: new Date().getFullYear(), month: new Date().getMonth(), selected: null, loadedKey: null, leaveYearNum: null, allByDate: {}, byDate: {}, names: {}, colorIndex: {}, coverByDate: {}, meMode: true, large: false };
 
 	/** Me mode shows only the signed-in user's leave; otherwise everyone's. */
 	/** Whose leave Me mode shows: the signed-in user, or the person an admin picked under "Leave records for". */
@@ -2767,19 +2769,34 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		return (calState.byDate[iso] || []).filter(e => (seen[e.user_id] ? false : (seen[e.user_id] = true)));
 	}
 
+	/** Shift an ISO date by whole months, clamped to the 1st (used to pad the loaded range). */
+	function calAddMonths(iso, n) {
+		const d = parseYmdLocal(iso);
+		return fmtIsoLocal(new Date(d.getFullYear(), d.getMonth() + n, 1));
+	}
+	/** Date range the calendar needs, padded by a month either side so covers across the edges show. */
+	function calFetchRange() {
+		const p = calLeaveYearPeriod();
+		if (p) return { from: calAddMonths(p.from, -1), to: fmtIsoLocal(new Date(parseYmdLocal(p.to).getFullYear(), parseYmdLocal(p.to).getMonth() + 2, 0)) };
+		const y = calState.year;
+		return { from: (y - 1) + '-12-01', to: (y + 1) + '-01-31' };
+	}
+
 	async function loadCalendarData(force) {
 		if (!getUserId()) return;
-		const y = calState.year;
-		if (!force && calState.loadedYear === y) { renderCalendar(); return; }
+		const range = calFetchRange();
+		const key = range.from + '_' + range.to;
+		if (!force && calState.loadedKey === key) { renderCalendar(); return; }
 		const body = document.getElementById('calBody');
-		if (calState.loadedYear !== y && body) body.innerHTML = '<p class="sub">Loading calendar…</p>';
+		if (calState.loadedKey !== key && body) body.innerHTML = '<p class="sub">Loading calendar…</p>';
 		try {
 			const [profiles, entries] = await Promise.all([
 				fetchAllProfiles(),
 				// No user_id: the API returns every user's entries in the range.
-				apiFetch('/entries?' + new URLSearchParams({ from: (y - 1) + '-12-01', to: (y + 1) + '-01-31' }), { method: 'GET' })
+				apiFetch('/entries?' + new URLSearchParams({ from: range.from, to: range.to }), { method: 'GET' })
 			]);
-			if (calState.year !== y) return; // user navigated away while loading
+			const now = calFetchRange();
+			if (now.from + '_' + now.to !== key) return; // user navigated away while loading
 			const names = {};
 			(profiles || []).forEach(p => { names[p.id] = p.name || p.id; });
 			const byDate = {};
@@ -2797,7 +2814,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				.forEach((p, i) => { calState.colorIndex[p.id] = i; });
 			calState.allByDate = byDate;
 			calApplyFilter();
-			calState.loadedYear = y;
+			calState.loadedKey = key;
 			renderCalendar();
 		} catch (err) {
 			if (body) body.innerHTML = '<p class="sub">Could not load calendar: ' + escHtml(err.message) + '</p>';
@@ -2808,8 +2825,11 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const isMonth = calState.view === 'month';
 		document.getElementById('calMonthViewBtn').classList.toggle('active', isMonth);
 		document.getElementById('calYearViewBtn').classList.toggle('active', !isMonth);
-		document.getElementById('calTitleBtn').textContent = isMonth ? (MONTHS[calState.month] + ' ' + calState.year) : String(calState.year);
-		document.getElementById('calTitleBtn').title = isMonth ? 'Show everyone on leave this month' : 'Year overview';
+		const ly = isMonth ? null : calLeaveYearPeriod();
+		document.getElementById('calTitleBtn').textContent = isMonth ? (MONTHS[calState.month] + ' ' + calState.year)
+			: ly ? ordinalLeaveYear(ly.leaveYearNum) + ' leave year' : String(calState.year);
+		document.getElementById('calTitleBtn').title = isMonth ? 'Show everyone on leave this month'
+			: ly ? ly.from.replace(/-/g, '/') + ' – ' + ly.to.replace(/-/g, '/') : 'Year overview';
 		document.getElementById('calHint').textContent = isMonth
 			? 'Click a day to see who is on leave. Click the month name for the whole month.'
 			: 'Click a month to see who is on leave that month.';
@@ -2876,10 +2896,24 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	}
 
 	/** Me mode counts for dates starting with prefix: full-day, half-day and covered leave entries. */
-	function calMeCounts(prefix) {
+	/** Me mode year view uses the person's leave years (1st, 2nd, …) — null otherwise or if none are known. */
+	function calLeaveYearPeriod() {
+		if (!calState.meMode || calState.view !== 'year') return null;
+		const periods = getLeaveYearPeriods();
+		if (!periods.length) return null;
+		let p = periods.find(x => x.leaveYearNum === calState.leaveYearNum);
+		if (!p) {
+			const today = fmtIsoLocal(new Date());
+			p = findLeavePeriodForDate(today) || (today < periods[0].from ? periods[0] : periods[periods.length - 1]);
+			calState.leaveYearNum = p.leaveYearNum;
+		}
+		return p;
+	}
+	/** Me mode counts: full-day, half-day and covered leave entries on dates that pass keep(date). */
+	function calMeCounts(keep) {
 		const n = { full: 0, half: 0, covered: 0 };
 		Object.keys(calState.byDate).forEach(d => {
-			if (!d.startsWith(prefix)) return;
+			if (!keep(d)) return;
 			calState.byDate[d].forEach(e => {
 				if (e.full_or_half === 'covered') n.covered++;
 				else if (e.full_or_half === 'half') n.half++;
@@ -2892,26 +2926,45 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const row = (cls, label, v) => '<div class="' + cls + (v ? '' : ' zero') + '"><span>' + label + '</span><b>' + v + '</b></div>';
 		return '<div class="cal-mini-counts">' + row('full', 'Full day', n.full) + row('half', 'Half day', n.half) + row('covered', 'Covered', n.covered) + '</div>';
 	}
+	function calMeTotalsHtml(t, label) {
+		return '<div class="cal-year-totals" title="' + escHtml(label) + '">' +
+			'<span class="full">Full day: ' + t.full + '</span><span class="half">Half day: ' + t.half + '</span>' +
+			'<span class="covered">Covered: ' + t.covered + '</span></div>';
+	}
 
 	function renderCalendarYear() {
 		const y = calState.year;
+		const ly = calLeaveYearPeriod();
+		// Months to show: Jan–Dec, or each month the leave year touches.
+		const months = [];
+		if (ly) {
+			const a = parseYmdLocal(ly.from), b = parseYmdLocal(ly.to);
+			for (let d = new Date(a.getFullYear(), a.getMonth(), 1); d <= b; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+				months.push({ y: d.getFullYear(), m: d.getMonth() });
+			}
+		} else {
+			for (let m = 0; m < 12; m++) months.push({ y, m });
+		}
+		// A date belongs to this leave year when the app's own leave-year lookup says so (handles the shared boundary day).
+		const inLeaveYear = d => !ly || ((findLeavePeriodForDate(d) || {}).leaveYearNum === ly.leaveYearNum);
 		let html = '';
-		if (calState.meMode) {
-			const t = calMeCounts(y + '-');
-			html += '<div class="cal-year-totals" title="Leave in ' + y + '">' +
-				'<span class="full">Full day: ' + t.full + '</span><span class="half">Half day: ' + t.half + '</span>' +
-				'<span class="covered">Covered: ' + t.covered + '</span></div>';
+		if (ly) {
+			html += '<p class="sub" style="margin:0 0 0.35rem 0;font-size:0.78rem;">' + escHtml(ly.from.replace(/-/g, '/') + ' – ' + ly.to.replace(/-/g, '/')) + '</p>';
+			html += calMeTotalsHtml(calMeCounts(d => inLeaveYear(d)), 'Leave in the ' + ordinalLeaveYear(ly.leaveYearNum) + ' leave year');
+		} else if (calState.meMode) {
+			html += calMeTotalsHtml(calMeCounts(d => d.startsWith(y + '-')), 'Leave in ' + y);
 		}
 		html += '<div class="cal-year">';
-		for (let m = 0; m < 12; m++) {
-			const prefix = y + '-' + String(m + 1).padStart(2, '0') + '-';
+		months.forEach(({ y: my, m }) => {
+			const prefix = my + '-' + String(m + 1).padStart(2, '0') + '-';
+			const label = MONTHS[m].slice(0, 3) + (ly ? ' ' + my : '');
 			if (calState.meMode) {
-				const c = calMeCounts(prefix);
+				const c = calMeCounts(d => d.startsWith(prefix) && inLeaveYear(d));
 				const any = c.full + c.half + c.covered;
-				html += '<button type="button" class="cal-mini me' + (any ? ' has' : '') + '" data-month="' + m + '"' +
-					' title="' + escHtml(MONTHS[m] + ': ' + c.full + ' full day, ' + c.half + ' half day, ' + c.covered + ' covered') + '">' +
-					'<strong>' + MONTHS[m].slice(0, 3) + '</strong>' + calMeCountRows(c) + '</button>';
-				continue;
+				html += '<button type="button" class="cal-mini me' + (any ? ' has' : '') + '" data-month="' + m + '" data-year="' + my + '"' +
+					' title="' + escHtml(MONTHS[m] + ' ' + my + ': ' + c.full + ' full day, ' + c.half + ' half day, ' + c.covered + ' covered') + '">' +
+					'<strong>' + label + '</strong>' + calMeCountRows(c) + '</button>';
+				return;
 			}
 			const users = {};
 			Object.keys(calState.byDate).forEach(d => {
@@ -2919,11 +2972,11 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			});
 			const n = Object.keys(users).length;
 			const ids = Object.keys(users).sort((a, b) => calNameFor(a).localeCompare(calNameFor(b), undefined, { sensitivity: 'base' }));
-			html += '<button type="button" class="cal-mini' + (n ? ' has' : '') + '" data-month="' + m + '"' +
+			html += '<button type="button" class="cal-mini' + (n ? ' has' : '') + '" data-month="' + m + '" data-year="' + my + '"' +
 				' title="' + escHtml(MONTHS[m] + ': ' + (n ? ids.map(calNameFor).join(', ') : 'no leave')) + '">' +
-				'<strong>' + MONTHS[m].slice(0, 3) + '</strong><span>' + (n ? n + (n === 1 ? ' person' : ' people') : '—') + '</span>' +
+				'<strong>' + label + '</strong><span>' + (n ? n + (n === 1 ? ' person' : ' people') : '—') + '</span>' +
 				'<div class="cal-mini-dots">' + ids.map(id => '<i style="background:' + calColorFor(id) + '"></i>').join('') + '</div></button>';
-		}
+		});
 		html += '</div>';
 		const yearUsers = {};
 		Object.keys(calState.byDate).filter(d => d.startsWith(y + '-')).forEach(d => calState.byDate[d].forEach(e => { yearUsers[e.user_id] = true; }));
@@ -2933,9 +2986,10 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		body.querySelectorAll('.cal-mini').forEach(btn => {
 			btn.onclick = () => {
 				calState.month = Number(btn.getAttribute('data-month'));
+				calState.year = Number(btn.getAttribute('data-year'));
 				calState.view = 'month';
 				calState.selected = { kind: 'month' };
-				renderCalendar();
+				loadCalendarData(false);
 			};
 		});
 	}
@@ -3001,6 +3055,13 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			calState.month += delta;
 			if (calState.month < 0) { calState.month = 11; calState.year--; }
 			if (calState.month > 11) { calState.month = 0; calState.year++; }
+		} else if (calLeaveYearPeriod()) {
+			const periods = getLeaveYearPeriods();
+			const cur = calLeaveYearPeriod();
+			const next = periods.find(p => p.leaveYearNum === cur.leaveYearNum + delta);
+			if (!next) return; // no earlier / later leave year
+			calState.leaveYearNum = next.leaveYearNum;
+			calState.year = parseYmdLocal(next.from).getFullYear();
 		} else {
 			calState.year += delta;
 		}
@@ -3046,6 +3107,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			calState.year = t.getFullYear();
 			calState.month = t.getMonth();
 			calState.view = 'month';
+			calState.leaveYearNum = null;
 			calState.selected = { kind: 'day', date: fmtIsoLocal(t) };
 			loadCalendarData(false);
 		};
@@ -3057,10 +3119,17 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('calMeMode').onchange = function() {
 			calState.meMode = this.checked;
 			calApplyFilter();
-			renderCalendar();
+			loadCalendarData(false);
 		};
-		document.getElementById('calMonthViewBtn').onclick = () => { calState.view = 'month'; renderCalendar(); };
-		document.getElementById('calYearViewBtn').onclick = () => { calState.view = 'year'; calState.selected = null; renderCalendar(); };
+		document.getElementById('calMonthViewBtn').onclick = () => { calState.view = 'month'; loadCalendarData(false); };
+		document.getElementById('calYearViewBtn').onclick = () => {
+			calState.view = 'year';
+			calState.selected = null;
+			// Start on the leave year of the month being looked at.
+			const p = findLeavePeriodForDate(calYmd(calState.year, calState.month, 15));
+			calState.leaveYearNum = p ? p.leaveYearNum : null;
+			loadCalendarData(false);
+		};
 	}
 
 	// ── Init ───────────────────────────────────────────────────────
