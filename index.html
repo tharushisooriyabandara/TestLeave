@@ -2626,7 +2626,15 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	}
 	function calEntryDays(e) { return e.full_or_half === 'covered' ? 0 : (e.full_or_half === 'full' ? 1 : 0.5); }
 	function calEntryLabel(e) {
-		return e.full_or_half === 'full' ? 'Full day' : e.full_or_half === 'half' ? 'Half day' : 'Covered';
+		if (e.full_or_half === 'full') return 'Full day';
+		if (e.full_or_half === 'half') return 'Half day';
+		const how = calCoverText(e);
+		return how ? 'Covered (' + how + ')' : 'Covered';
+	}
+	/** How a covered leave was covered: "half day", "full day" or "09:00–13:00"; several covers joined with " + ". */
+	function calCoverText(e) {
+		return normalizeCovers(e.cover_details).map(c =>
+			c.kind === 'time' ? (c.from || '?') + '–' + (c.to || '?') : c.kind === 'half' ? 'half day' : 'full day').join(' + ');
 	}
 	/** Cell background: one colour per person on leave, as equal stripes. */
 	function calStripes(people) {
@@ -2810,7 +2818,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			const u = perUser[id];
 			const dates = u.entries.map(e => {
 				const d = parseYmdLocal(e.date);
-				const tag = e.full_or_half === 'half' ? ' (½)' : e.full_or_half === 'covered' ? ' (covered)' : '';
+				const tag = e.full_or_half === 'half' ? ' (½)' : e.full_or_half === 'covered' ? ' (covered' + (calCoverText(e) ? ', ' + calCoverText(e) : '') + ')' : '';
 				return d.getDate() + ' ' + MONTHS[m].slice(0, 3) + tag;
 			});
 			return '<div class="cal-person"><span class="cal-dot" style="background:' + calColorFor(id) + '"></span><div>' +
