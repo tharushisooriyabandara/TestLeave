@@ -104,45 +104,49 @@
 		.modal-card.modal-wide { max-width: 920px; }
 		.modal-card h3 { margin: 0 0 1rem 0; color: var(--primary); }
 		.modal-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1rem; }
-		/* ── Team leave calendar ── */
-		.cal-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
-		.cal-nav { display: flex; align-items: center; gap: 0.35rem; }
-		.cal-nav .btn-ghost { margin-left: 0; min-width: 2.2rem; }
-		.cal-title { background: none; border: none; font-size: 1.1rem; font-weight: 700; color: var(--primary); cursor: pointer; padding: 0.25rem 0.5rem; border-radius: 4px; min-width: 11rem; text-align: center; }
+		/* ── Team leave calendar (sidebar) ── */
+		.profile-sidebar { max-height: calc(100vh - 2rem); overflow-y: auto; }
+		@media (max-width: 900px) { .profile-sidebar { position: static; max-height: none; } .sidebar-cal { max-width: 420px; } }
+		.sidebar-cal { margin-top: 1.1rem; padding-top: 0.9rem; border-top: 1px solid #eee; }
+		.cal-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; margin-bottom: 0.4rem; }
+		.cal-nav .btn-ghost { margin-left: 0; padding: 0.15rem 0.55rem; font-size: 1rem; line-height: 1.3; }
+		.cal-title { flex: 1; background: none; border: none; font-size: 0.95rem; font-weight: 700; color: var(--primary); cursor: pointer; padding: 0.2rem 0.3rem; border-radius: 4px; text-align: center; }
 		.cal-title:hover { background: var(--primary-light); }
+		.cal-sub-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; margin-bottom: 0.5rem; }
+		.cal-sub-nav .btn-ghost { margin-left: 0; padding: 0.2rem 0.6rem; font-size: 0.78rem; }
 		.cal-view-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
-		.cal-view-toggle button { background: #fff; border: none; padding: 0.35rem 0.8rem; font-weight: 600; color: var(--primary); cursor: pointer; font-size: 0.85rem; }
+		.cal-view-toggle button { background: #fff; border: none; padding: 0.2rem 0.6rem; font-weight: 600; color: var(--primary); cursor: pointer; font-size: 0.78rem; }
 		.cal-view-toggle button.active { background: var(--primary); color: #fff; }
-		.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; background: #e3e8ee; border: 1px solid #e3e8ee; border-radius: 6px; overflow: hidden; }
-		.cal-dow { background: var(--primary-light); color: var(--primary); font-size: 0.75rem; font-weight: 700; text-align: center; padding: 0.35rem 0; text-transform: uppercase; }
-		.cal-day { background: #fff; min-height: 84px; padding: 0.3rem; cursor: pointer; display: flex; flex-direction: column; gap: 2px; border: 2px solid transparent; text-align: left; font: inherit; color: inherit; }
-		.cal-day:hover { background: #f3f7fb; }
-		.cal-day.weekend { background: #fafafa; }
-		.cal-day.other { background: #f4f5f7; color: #aaa; cursor: default; }
-		.cal-day.today .cal-num { background: var(--primary); color: #fff; }
-		.cal-day.selected { border-color: var(--primary); }
-		.cal-num { font-size: 0.8rem; font-weight: 700; width: 1.55rem; height: 1.55rem; line-height: 1.55rem; text-align: center; border-radius: 50%; }
-		.cal-chip { font-size: 0.72rem; line-height: 1.25; color: #fff; border-radius: 3px; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-		.cal-chip.half { opacity: 0.75; }
-		.cal-more { font-size: 0.72rem; color: var(--primary); font-weight: 600; }
-		.cal-year { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.75rem; }
-		.cal-mini { border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem; cursor: pointer; background: #fff; text-align: left; font: inherit; color: inherit; }
+		.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+		.cal-dow { color: #888; font-size: 0.68rem; font-weight: 700; text-align: center; padding: 0.1rem 0; }
+		.cal-day { position: relative; aspect-ratio: 1 / 1; background: #fff; border: 1px solid transparent; border-radius: 4px; cursor: pointer; font: inherit; font-size: 0.78rem; color: var(--text); padding: 0; display: flex; align-items: center; justify-content: center; }
+		.cal-day:hover { border-color: var(--primary); }
+		.cal-day.weekend { color: #999; }
+		.cal-day.other { cursor: default; border: none; background: none; }
+		.cal-day.has { color: #fff; font-weight: 700; text-shadow: 0 0 2px rgba(0,0,0,0.6); }
+		.cal-day.today { box-shadow: inset 0 0 0 2px #0a5f0a; }
+		.cal-day.selected { outline: 2px solid #111; outline-offset: 1px; z-index: 1; }
+		.cal-me-toggle { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; font-weight: 600; color: var(--primary); margin: -0.3rem 0 0.55rem 0; cursor: pointer; }
+		.cal-me-toggle input { width: auto; margin: 0; cursor: pointer; }
+		.cal-me-toggle .sub { font-weight: 400; font-size: 0.75rem; }
+		.cal-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 0.7rem; font-size: 0.75rem; color: #444; margin-top: 0.5rem; }
+		.cal-legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
+		.cal-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+		.cal-mini-dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px; margin-top: 0.2rem; min-height: 7px; }
+		.cal-mini-dots i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+		.cal-year { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; }
+		.cal-mini { border: 1px solid var(--border); border-radius: 5px; padding: 0.35rem 0.2rem; cursor: pointer; background: #fff; font: inherit; color: inherit; text-align: center; }
 		.cal-mini:hover { border-color: var(--primary); background: #f7fafc; }
-		.cal-mini h4 { margin: 0 0 0.15rem 0; color: var(--primary); font-size: 0.95rem; }
-		.cal-mini .sub { font-size: 0.78rem; margin: 0 0 0.35rem 0; }
-		.cal-mini-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
-		.cal-mini-grid span { font-size: 0.65rem; text-align: center; border-radius: 2px; padding: 1px 0; color: #555; }
-		.cal-mini-grid span.l1 { background: #cfe0f0; color: #003366; font-weight: 700; }
-		.cal-mini-grid span.l2 { background: #7fa7cc; color: #fff; font-weight: 700; }
-		.cal-mini-grid span.l3 { background: #003366; color: #fff; font-weight: 700; }
-		.cal-details { margin-top: 1rem; border-top: 1px solid #eee; padding-top: 0.75rem; }
-		.cal-details h4 { margin: 0 0 0.5rem 0; color: var(--primary); }
-		.cal-person { display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.45rem 0; border-bottom: 1px solid #f0f0f0; font-size: 0.92rem; }
+		.cal-mini.has { background: var(--primary-light); }
+		.cal-mini strong { display: block; color: var(--primary); font-size: 0.82rem; }
+		.cal-mini span { font-size: 0.68rem; color: #555; }
+		.cal-details { margin-top: 0.75rem; border-top: 1px solid #eee; padding-top: 0.6rem; }
+		.cal-details h4 { margin: 0 0 0.35rem 0; color: var(--primary); font-size: 0.88rem; }
+		.cal-person { display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.35rem 0; border-bottom: 1px solid #f0f0f0; font-size: 0.84rem; line-height: 1.3; }
 		.cal-person:last-child { border-bottom: none; }
-		.cal-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 0.4rem; }
+		.cal-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; margin-top: 0.3rem; }
 		.cal-person .who { font-weight: 600; }
-		.cal-person .what { color: #555; font-size: 0.85rem; }
-		@media (max-width: 600px) { .cal-day { min-height: 58px; } .cal-chip { font-size: 0.62rem; } }
+		.cal-person .what { color: #555; font-size: 0.78rem; }
 		#mainApp { display: none; }
 		#mainApp.visible { display: block; }
 	</style>
@@ -404,7 +408,7 @@
 </header>
 
 <div class="app-shell">
-<aside id="profileSidebar" class="profile-sidebar" aria-label="Profile and career timeline">
+<aside id="profileSidebar" class="profile-sidebar" aria-label="Profile, career timeline and team leave calendar">
 	<p class="sidebar-label">Profile</p>
 	<h3 id="sidebarProfileName">—</h3>
 	<div id="sidebarViewingBanner" class="sidebar-viewing-banner" style="display:none;"></div>
@@ -413,6 +417,25 @@
 	<p id="sidebarCareerEditLink" class="sub" style="display:none;margin-top:0.75rem;">
 		<button type="button" class="btn-ghost" id="sidebarManageCareerBtn" style="margin-left:0;width:100%;">Edit this person’s career</button>
 	</p>
+	<div class="sidebar-cal" id="leaveCalendarCard">
+		<p class="sidebar-label">Leave calendar</p>
+		<label class="cal-me-toggle"><input type="checkbox" id="calMeMode" checked> Me mode <span class="sub">(only my leave)</span></label>
+		<div class="cal-nav">
+			<button type="button" class="btn-ghost" id="calPrevBtn" aria-label="Previous">‹</button>
+			<button type="button" class="cal-title" id="calTitleBtn" title="Show everyone on leave this month">—</button>
+			<button type="button" class="btn-ghost" id="calNextBtn" aria-label="Next">›</button>
+		</div>
+		<div class="cal-sub-nav">
+			<button type="button" class="btn-ghost" id="calTodayBtn">Today</button>
+			<div class="cal-view-toggle" role="group" aria-label="Calendar view">
+				<button type="button" id="calMonthViewBtn" class="active">Month</button>
+				<button type="button" id="calYearViewBtn">Year</button>
+			</div>
+		</div>
+		<div id="calBody"><p class="sub">Sign in with your PIN to load the calendar.</p></div>
+		<p class="sub" id="calHint" style="font-size:0.75rem;margin:0.4rem 0 0 0;">Click a day to see who is on leave. Click the month name for the whole month.</p>
+		<div id="calDetails" class="cal-details" aria-live="polite" style="display:none;"></div>
+	</div>
 </aside>
 
 <div class="app-main">
@@ -481,26 +504,6 @@
 		</div>
 	</section>
 
-	<section class="card" id="leaveCalendarCard">
-		<div class="card-head">Team leave calendar</div>
-		<div class="card-body">
-			<div class="cal-toolbar">
-				<div class="cal-nav">
-					<button type="button" class="btn-ghost" id="calPrevBtn" aria-label="Previous">‹</button>
-					<button type="button" class="cal-title" id="calTitleBtn" title="Show everyone on leave this month">—</button>
-					<button type="button" class="btn-ghost" id="calNextBtn" aria-label="Next">›</button>
-					<button type="button" class="btn-ghost" id="calTodayBtn">Today</button>
-				</div>
-				<div class="cal-view-toggle" role="group" aria-label="Calendar view">
-					<button type="button" id="calMonthViewBtn" class="active">Month</button>
-					<button type="button" id="calYearViewBtn">Year</button>
-				</div>
-			</div>
-			<p class="sub" id="calHint" style="margin:-0.25rem 0 0.6rem 0;">Click a day to see who is on leave. Click the month name to see the whole month.</p>
-			<div id="calBody"><p class="sub">Sign in with your PIN to load the calendar.</p></div>
-			<div id="calDetails" class="cal-details" aria-live="polite" style="display:none;"></div>
-		</div>
-	</section>
 
 	<div class="card"><div class="card-head">1. Annual Leave</div><div class="card-body">
 		<p><strong>1.1</strong> 10 days per full calendar year from the following year.</p>
@@ -1264,7 +1267,11 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const tbody = document.getElementById('leaveListBody');
 		if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="sub">Sign in with your PIN to load records.</td></tr>';
 		calState.loadedYear = null;
+		calState.allByDate = {};
 		calState.byDate = {};
+		calState.meMode = true;
+		const calMe = document.getElementById('calMeMode');
+		if (calMe) calMe.checked = true;
 		calState.names = {};
 		calState.selected = null;
 		const calBody = document.getElementById('calBody');
@@ -2536,14 +2543,28 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	};
 
 	// ── Team leave calendar ────────────────────────────────────────
-	const CAL_COLORS = ['#1f6fb2','#2a9d8f','#d1495b','#7b4fb0','#b8860b','#c2185b','#2e7d32','#5d6d7e','#e0701a','#00838f'];
+	const CAL_COLORS = ['#1f77b4','#e6194b','#2e9e44','#f58231','#911eb4','#0fa3b1','#d6339b','#9a6324','#3f51b5','#808000','#800000','#00897b','#e6a800','#5d6d7e','#6d4c41','#ad1457'];
 	const CAL_DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-	const calState = { view: 'month', year: new Date().getFullYear(), month: new Date().getMonth(), selected: null, loadedYear: null, byDate: {}, names: {} };
+	const calState = { view: 'month', year: new Date().getFullYear(), month: new Date().getMonth(), selected: null, loadedYear: null, allByDate: {}, byDate: {}, names: {}, colorIndex: {}, meMode: true };
 
+	/** Me mode shows only the signed-in user's leave; otherwise everyone's. */
+	function calApplyFilter() {
+		const me = getUserId();
+		if (!calState.meMode) { calState.byDate = calState.allByDate; return; }
+		const out = {};
+		Object.keys(calState.allByDate).forEach(d => {
+			const mine = calState.allByDate[d].filter(e => e.user_id === me);
+			if (mine.length) out[d] = mine;
+		});
+		calState.byDate = out;
+	}
+
+	/** Each user keeps one colour: assigned in profile order (by name), so no two users share one until the palette runs out. */
 	function calColorFor(userId) {
-		let h = 0;
-		for (const ch of String(userId || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-		return CAL_COLORS[h % CAL_COLORS.length];
+		const i = calState.colorIndex[userId];
+		if (i === undefined) return '#9e9e9e';
+		if (i < CAL_COLORS.length) return CAL_COLORS[i];
+		return 'hsl(' + Math.round((i * 137.508) % 360) + ', 60%, 42%)';
 	}
 	function calYmd(y, m, d) { return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'); }
 	function calNameFor(userId) { return calState.names[userId] || 'Unknown user'; }
@@ -2553,9 +2574,21 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	}
 	function calEntryDays(e) { return e.full_or_half === 'covered' ? 0 : (e.full_or_half === 'full' ? 1 : 0.5); }
 	function calEntryLabel(e) {
-		const type = e.type === 'annual' ? 'Annual' : e.type === 'casual' ? 'Casual' : e.type === 'study' ? 'Study' : String(e.type || 'Leave');
-		const part = e.full_or_half === 'full' ? 'Full day' : e.full_or_half === 'half' ? 'Half day' : 'Covered';
-		return type + ' · ' + part;
+		return e.full_or_half === 'full' ? 'Full day' : e.full_or_half === 'half' ? 'Half day' : 'Covered';
+	}
+	/** Cell background: one colour per person on leave, as equal stripes. */
+	function calStripes(people) {
+		if (people.length === 1) return calColorFor(people[0].user_id);
+		const w = 100 / people.length;
+		return 'linear-gradient(to right, ' + people.map((e, i) =>
+			calColorFor(e.user_id) + ' ' + (i * w).toFixed(2) + '% ' + ((i + 1) * w).toFixed(2) + '%').join(', ') + ')';
+	}
+	/** Colour key for the given user ids. */
+	function calLegendHtml(userIds) {
+		if (!userIds.length) return '<div class="cal-legend"><span class="sub">No leave this month.</span></div>';
+		return '<div class="cal-legend">' + userIds
+			.sort((a, b) => calNameFor(a).localeCompare(calNameFor(b), undefined, { sensitivity: 'base' }))
+			.map(id => '<span><i style="background:' + calColorFor(id) + '"></i>' + escHtml(calNameFor(id)) + '</span>').join('') + '</div>';
 	}
 	/** Distinct people on leave for a date (first entry per user). */
 	function calPeopleOn(iso) {
@@ -2587,7 +2620,12 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			Object.values(byDate).forEach(list => list.sort((a, b) =>
 				String(names[a.user_id] || '').localeCompare(String(names[b.user_id] || ''), undefined, { sensitivity: 'base' })));
 			calState.names = names;
-			calState.byDate = byDate;
+			calState.colorIndex = {};
+			(profiles || []).slice()
+				.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }) || String(a.id).localeCompare(String(b.id)))
+				.forEach((p, i) => { calState.colorIndex[p.id] = i; });
+			calState.allByDate = byDate;
+			calApplyFilter();
 			calState.loadedYear = y;
 			renderCalendar();
 		} catch (err) {
@@ -2602,41 +2640,39 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('calTitleBtn').textContent = isMonth ? (MONTHS[calState.month] + ' ' + calState.year) : String(calState.year);
 		document.getElementById('calTitleBtn').title = isMonth ? 'Show everyone on leave this month' : 'Year overview';
 		document.getElementById('calHint').textContent = isMonth
-			? 'Click a day to see who is on leave. Click the month name to see the whole month.'
-			: 'Click a month to open it and see who is on leave that month.';
+			? 'Click a day to see who is on leave. Click the month name for the whole month.'
+			: 'Click a month to see who is on leave that month.';
 		if (isMonth) renderCalendarMonth(); else renderCalendarYear();
 		renderCalendarDetails();
 	}
 
 	function renderCalendarMonth() {
 		const y = calState.year, m = calState.month;
-		const first = new Date(y, m, 1);
-		const lead = (first.getDay() + 6) % 7; // Monday-first
+		const lead = (new Date(y, m, 1).getDay() + 6) % 7; // Monday-first
 		const daysInMonth = new Date(y, m + 1, 0).getDate();
 		const todayIso = fmtIsoLocal(new Date());
 		const sel = calState.selected && calState.selected.kind === 'day' ? calState.selected.date : '';
-		let html = '<div class="cal-grid">' + CAL_DOW.map(d => '<div class="cal-dow">' + d + '</div>').join('');
+		let html = '<div class="cal-grid">' + CAL_DOW.map(d => '<div class="cal-dow">' + d.slice(0, 2) + '</div>').join('');
 		for (let i = 0; i < lead; i++) html += '<div class="cal-day other"></div>';
+		const monthUsers = {};
 		for (let d = 1; d <= daysInMonth; d++) {
 			const iso = calYmd(y, m, d);
 			const dow = new Date(y, m, d).getDay();
 			const people = calPeopleOn(iso);
+			people.forEach(e => { monthUsers[e.user_id] = true; });
 			const cls = ['cal-day'];
 			if (dow === 0 || dow === 6) cls.push('weekend');
+			if (people.length) cls.push('has');
 			if (iso === todayIso) cls.push('today');
 			if (iso === sel) cls.push('selected');
-			const maxChips = 3;
-			const chips = people.slice(0, maxChips).map(e =>
-				'<span class="cal-chip' + (e.full_or_half === 'full' ? '' : ' half') + '" style="background:' + calColorFor(e.user_id) + '" title="' +
-				escHtml(calNameFor(e.user_id) + ' — ' + calEntryLabel(e)) + '">' + escHtml(calNameFor(e.user_id)) + '</span>').join('');
-			const more = people.length > maxChips ? '<span class="cal-more">+' + (people.length - maxChips) + ' more</span>' : '';
-			html += '<button type="button" class="' + cls.join(' ') + '" data-date="' + iso + '" aria-label="' +
-				escHtml(calFmtDate(iso) + ': ' + (people.length ? people.length + ' on leave' : 'no leave')) + '">' +
-				'<span class="cal-num">' + d + '</span>' + chips + more + '</button>';
+			const names = people.map(e => calNameFor(e.user_id)).join(', ');
+			html += '<button type="button" class="' + cls.join(' ') + '" data-date="' + iso + '"' +
+				(people.length ? ' style="background:' + calStripes(people) + '"' : '') +
+				' title="' + escHtml(people.length ? names : 'No leave') + '"' +
+				' aria-label="' + escHtml(calFmtDate(iso) + ': ' + (people.length ? people.length + ' on leave' : 'no leave')) + '">' +
+				d + '</button>';
 		}
-		const trail = (7 - ((lead + daysInMonth) % 7)) % 7;
-		for (let i = 0; i < trail; i++) html += '<div class="cal-day other"></div>';
-		html += '</div>';
+		html += '</div>' + calLegendHtml(Object.keys(monthUsers));
 		const body = document.getElementById('calBody');
 		body.innerHTML = html;
 		body.querySelectorAll('button.cal-day').forEach(btn => {
@@ -2651,25 +2687,22 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const y = calState.year;
 		let html = '<div class="cal-year">';
 		for (let m = 0; m < 12; m++) {
-			const daysInMonth = new Date(y, m + 1, 0).getDate();
-			const lead = (new Date(y, m, 1).getDay() + 6) % 7;
+			const prefix = y + '-' + String(m + 1).padStart(2, '0') + '-';
 			const users = {};
-			let leaveDays = 0;
-			let cells = CAL_DOW.map(d => '<span style="font-weight:700;">' + d[0] + '</span>').join('');
-			for (let i = 0; i < lead; i++) cells += '<span></span>';
-			for (let d = 1; d <= daysInMonth; d++) {
-				const iso = calYmd(y, m, d);
-				const people = calPeopleOn(iso);
-				(calState.byDate[iso] || []).forEach(e => { users[e.user_id] = true; leaveDays += calEntryDays(e); });
-				const lvl = people.length === 0 ? '' : people.length === 1 ? 'l1' : people.length === 2 ? 'l2' : 'l3';
-				cells += '<span class="' + lvl + '"' + (people.length ? ' title="' + people.length + ' on leave"' : '') + '>' + d + '</span>';
-			}
-			const nUsers = Object.keys(users).length;
-			const summary = nUsers ? (nUsers + (nUsers === 1 ? ' person' : ' people') + ' · ' + fmtDayAmount(leaveDays) + ' days') : 'No leave';
-			html += '<button type="button" class="cal-mini" data-month="' + m + '"><h4>' + MONTHS[m] + '</h4>' +
-				'<p class="sub">' + summary + '</p><div class="cal-mini-grid">' + cells + '</div></button>';
+			Object.keys(calState.byDate).forEach(d => {
+				if (d.startsWith(prefix)) calState.byDate[d].forEach(e => { users[e.user_id] = true; });
+			});
+			const n = Object.keys(users).length;
+			const ids = Object.keys(users).sort((a, b) => calNameFor(a).localeCompare(calNameFor(b), undefined, { sensitivity: 'base' }));
+			html += '<button type="button" class="cal-mini' + (n ? ' has' : '') + '" data-month="' + m + '"' +
+				' title="' + escHtml(MONTHS[m] + ': ' + (n ? ids.map(calNameFor).join(', ') : 'no leave')) + '">' +
+				'<strong>' + MONTHS[m].slice(0, 3) + '</strong><span>' + (n ? n + (n === 1 ? ' person' : ' people') : '—') + '</span>' +
+				'<div class="cal-mini-dots">' + ids.map(id => '<i style="background:' + calColorFor(id) + '"></i>').join('') + '</div></button>';
 		}
 		html += '</div>';
+		const yearUsers = {};
+		Object.keys(calState.byDate).forEach(d => calState.byDate[d].forEach(e => { yearUsers[e.user_id] = true; }));
+		html += calLegendHtml(Object.keys(yearUsers)).replace('No leave this month.', 'No leave this year.');
 		const body = document.getElementById('calBody');
 		body.innerHTML = html;
 		body.querySelectorAll('.cal-mini').forEach(btn => {
@@ -2686,16 +2719,16 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const box = document.getElementById('calDetails');
 		const s = calState.selected;
 		if (!s || (s.kind === 'month' && calState.view !== 'month')) { box.style.display = 'none'; box.innerHTML = ''; return; }
-		const showNotes = isAdmin();
+		const who = calState.meMode ? 'My leave' : 'On leave';
 		box.style.display = 'block';
 		if (s.kind === 'day') {
 			const list = calState.byDate[s.date] || [];
-			let html = '<h4>On leave — ' + escHtml(calFmtDate(s.date)) + '</h4>';
-			if (!list.length) html += '<p class="sub">Nobody is on leave this day.</p>';
+			let html = '<h4>' + who + ' — ' + escHtml(calFmtDate(s.date)) + '</h4>';
+			if (!list.length) html += '<p class="sub">' + (calState.meMode ? 'You have no leave this day.' : 'Nobody is on leave this day.') + '</p>';
 			html += list.map(e =>
 				'<div class="cal-person"><span class="cal-dot" style="background:' + calColorFor(e.user_id) + '"></span><div>' +
 				'<div class="who">' + escHtml(calNameFor(e.user_id)) + '</div>' +
-				'<div class="what">' + escHtml(calEntryLabel(e)) + (showNotes && e.notes ? ' — ' + escHtml(e.notes) : '') + '</div></div></div>').join('');
+				'<div class="what">' + escHtml(calEntryLabel(e)) + '</div></div></div>').join('');
 			box.innerHTML = html;
 			return;
 		}
@@ -2711,14 +2744,14 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			});
 		});
 		const ids = Object.keys(perUser).sort((a, b) => calNameFor(a).localeCompare(calNameFor(b), undefined, { sensitivity: 'base' }));
-		let html = '<h4>On leave in ' + MONTHS[m] + ' ' + y + '</h4>';
-		if (!ids.length) html += '<p class="sub">Nobody has leave recorded this month.</p>';
+		let html = '<h4>' + who + ' in ' + MONTHS[m] + ' ' + y + '</h4>';
+		if (!ids.length) html += '<p class="sub">' + (calState.meMode ? 'You have no leave this month.' : 'Nobody has leave recorded this month.') + '</p>';
 		html += ids.map(id => {
 			const u = perUser[id];
 			const dates = u.entries.map(e => {
 				const d = parseYmdLocal(e.date);
 				const tag = e.full_or_half === 'half' ? ' (½)' : e.full_or_half === 'covered' ? ' (covered)' : '';
-				return d.getDate() + ' ' + MONTHS[m].slice(0, 3) + tag + (showNotes && e.notes ? ' — ' + e.notes : '');
+				return d.getDate() + ' ' + MONTHS[m].slice(0, 3) + tag;
 			});
 			return '<div class="cal-person"><span class="cal-dot" style="background:' + calColorFor(id) + '"></span><div>' +
 				'<div class="who">' + escHtml(calNameFor(id)) + ' <span class="sub">· ' + fmtDayAmount(u.days) + (u.days === 1 ? ' day' : ' days') + '</span></div>' +
@@ -2753,6 +2786,11 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('calTitleBtn').onclick = () => {
 			if (calState.view !== 'month') return;
 			calState.selected = { kind: 'month' };
+			renderCalendar();
+		};
+		document.getElementById('calMeMode').onchange = function() {
+			calState.meMode = this.checked;
+			calApplyFilter();
 			renderCalendar();
 		};
 		document.getElementById('calMonthViewBtn').onclick = () => { calState.view = 'month'; renderCalendar(); };
