@@ -203,6 +203,20 @@
 		.cal-year-totals .covered { background: #dcf5e3; color: #1b7a3d; }
 		.cal-large .cal-mini-counts { font-size: 0.82rem; max-width: 9rem; margin: 0.35rem auto 0; width: 100%; }
 		.cal-large .cal-year-totals { font-size: 0.9rem; }
+		/* Sri Lanka holidays: gold = Full Moon Poya, red = mercantile holiday */
+		.cal-hol-dots { position: absolute; left: 0; right: 0; bottom: 2px; display: flex; justify-content: center; gap: 2px; pointer-events: none; }
+		.cal-hol-dots i { width: 5px; height: 5px; border-radius: 50%; box-shadow: 0 0 0 1px #fff; }
+		.cal-hol-dots i.poya, .cal-legend i.poya { background: #d4a017; }
+		.cal-hol-dots i.merc, .cal-legend i.merc { background: #c62828; }
+		.cal-legend i.poya, .cal-legend i.merc { border-radius: 50%; }
+		.cal-large .cal-hol-dots { display: none; }
+		.cal-large .cal-day.hol-poya { background: #fff8e1; }
+		.cal-large .cal-day.hol-merc { background: #eeeef6; }
+		.cal-hol { display: block; font-size: 0.7rem; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; }
+		.cal-hol.poya { color: #9a7300; }
+		.cal-hol.merc { color: #c62828; }
+		.cal-person .cal-dot.poya { background: #d4a017; }
+		.cal-person .cal-dot.merc { background: #c62828; }
 		.cal-mini-dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px; margin-top: 0.2rem; min-height: 7px; }
 		.cal-mini-dots i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 		.cal-year { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; }
@@ -2665,6 +2679,72 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	// ── Team leave calendar ────────────────────────────────────────
 	const CAL_COLORS = ['#1f77b4','#e6194b','#2e9e44','#f58231','#911eb4','#0fa3b1','#d6339b','#9a6324','#3f51b5','#808000','#800000','#00897b','#e6a800','#5d6d7e','#6d4c41','#ad1457'];
 	const CAL_DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+
+	/**
+	 * Sri Lanka Full Moon Poya days (P) and mercantile holidays (M). Update every year from the
+	 * Central Bank / gazette holiday list (codes B, P, M).
+	 * 2026–2027: slcalendar.lk lists, matching the Commissioner General of Labour's 2026 statement.
+	 * 2025: Poya dates from timeanddate.com / officeholidays.com; mercantile days are the same eight
+	 * statutory days as later years (no 2025 source marked them explicitly).
+	 */
+	const SL_HOLIDAY_LIST = [
+		// 2025
+		['2025-01-13', 'P', 'Duruthu Full Moon Poya Day'], ['2025-01-14', 'M', 'Tamil Thai Pongal Day'],
+		['2025-02-04', 'M', 'Independence Day'], ['2025-02-12', 'P', 'Navam Full Moon Poya Day'],
+		['2025-03-13', 'P', 'Medin Full Moon Poya Day'], ['2025-04-12', 'P', 'Bak Full Moon Poya Day'],
+		['2025-04-13', 'M', 'Day Prior to Sinhala & Tamil New Year Day'], ['2025-04-14', 'M', 'Sinhala & Tamil New Year Day'],
+		['2025-05-01', 'M', 'May Day'], ['2025-05-12', 'P', 'Vesak Full Moon Poya Day'],
+		['2025-05-13', 'M', 'Day Following Vesak Full Moon Poya Day'], ['2025-06-10', 'P', 'Poson Full Moon Poya Day'],
+		['2025-07-10', 'P', 'Esala Full Moon Poya Day'], ['2025-08-08', 'P', 'Nikini Full Moon Poya Day'],
+		['2025-09-05', 'M', 'Milad-Un-Nabi (Holy Prophet\'s Birthday)'], ['2025-09-07', 'P', 'Binara Full Moon Poya Day'],
+		['2025-10-06', 'P', 'Vap Full Moon Poya Day'], ['2025-11-05', 'P', 'Ill Full Moon Poya Day'],
+		['2025-12-04', 'P', 'Unduwap Full Moon Poya Day'], ['2025-12-25', 'M', 'Christmas Day'],
+		// 2026
+		['2026-01-03', 'P', 'Duruthu Full Moon Poya Day'], ['2026-01-15', 'M', 'Tamil Thai Pongal Day'],
+		['2026-02-01', 'P', 'Navam Full Moon Poya Day'], ['2026-02-04', 'M', 'Independence Day'],
+		['2026-03-02', 'P', 'Medin Full Moon Poya Day'], ['2026-04-01', 'P', 'Bak Full Moon Poya Day'],
+		['2026-04-13', 'M', 'Day Prior to Sinhala & Tamil New Year Day'], ['2026-04-14', 'M', 'Sinhala & Tamil New Year Day'],
+		['2026-05-01', 'PM', 'Vesak Full Moon Poya Day & May Day'], ['2026-05-02', 'M', 'Day Following Vesak Full Moon Poya Day'],
+		['2026-05-30', 'P', 'Adhi Poson Full Moon Poya Day'], ['2026-06-29', 'P', 'Poson Full Moon Poya Day'],
+		['2026-07-29', 'P', 'Esala Full Moon Poya Day'], ['2026-08-26', 'M', 'Milad-Un-Nabi (Holy Prophet\'s Birthday)'],
+		['2026-08-27', 'P', 'Nikini Full Moon Poya Day'], ['2026-09-26', 'P', 'Binara Full Moon Poya Day'],
+		['2026-10-25', 'P', 'Vap Full Moon Poya Day'], ['2026-11-24', 'P', 'Ill Full Moon Poya Day'],
+		['2026-12-23', 'P', 'Unduwap Full Moon Poya Day'], ['2026-12-25', 'M', 'Christmas Day'],
+		// 2027
+		['2027-01-15', 'M', 'Tamil Thai Pongal Day'], ['2027-01-22', 'P', 'Duruthu Full Moon Poya Day'],
+		['2027-02-04', 'M', 'Independence Day'], ['2027-02-20', 'P', 'Navam Full Moon Poya Day'],
+		['2027-03-22', 'P', 'Medin Full Moon Poya Day'], ['2027-04-13', 'M', 'Day Prior to Sinhala & Tamil New Year Day'],
+		['2027-04-14', 'M', 'Sinhala & Tamil New Year Day'], ['2027-04-20', 'P', 'Bak Full Moon Poya Day'],
+		['2027-05-01', 'M', 'May Day'], ['2027-05-19', 'P', 'Vesak Full Moon Poya Day'],
+		['2027-05-20', 'M', 'Day Following Vesak Full Moon Poya Day'], ['2027-06-18', 'P', 'Poson Full Moon Poya Day'],
+		['2027-07-18', 'P', 'Esala Full Moon Poya Day'], ['2027-08-15', 'M', 'Milad-Un-Nabi (Holy Prophet\'s Birthday)'],
+		['2027-08-16', 'P', 'Nikini Full Moon Poya Day'], ['2027-09-15', 'P', 'Binara Full Moon Poya Day'],
+		['2027-10-15', 'P', 'Vap Full Moon Poya Day'], ['2027-11-13', 'P', 'Ill Full Moon Poya Day'],
+		['2027-12-13', 'P', 'Unduwap Full Moon Poya Day'], ['2027-12-25', 'M', 'Christmas Day']
+	];
+	const SL_HOLIDAYS = {};
+	SL_HOLIDAY_LIST.forEach(([date, kind, name]) => {
+		SL_HOLIDAYS[date] = { name, poya: kind.includes('P'), merc: kind.includes('M') };
+	});
+	function calHolidayType(hol) {
+		return hol.poya && hol.merc ? 'Poya & mercantile holiday' : hol.poya ? 'Full Moon Poya day' : 'Mercantile holiday';
+	}
+	/** Sidebar: small dots at the bottom of the day. */
+	function calHolidayDotsHtml(hol) {
+		if (!hol) return '';
+		return '<span class="cal-hol-dots" aria-hidden="true">' + (hol.poya ? '<i class="poya"></i>' : '') + (hol.merc ? '<i class="merc"></i>' : '') + '</span>';
+	}
+	/** Large calendar: the holiday name under the date. */
+	function calHolidayTagHtml(hol) {
+		if (!hol) return '';
+		return '<span class="cal-hol ' + (hol.merc ? 'merc' : 'poya') + '" title="' + escHtml(hol.name + ' — ' + calHolidayType(hol)) + '">' +
+			(hol.poya ? '🌕 ' : '') + escHtml(hol.name.replace(' Full Moon Poya Day', ' Poya')) + '</span>';
+	}
+	function calHolidayLegendHtml(hasPoya, hasMerc) {
+		if (!hasPoya && !hasMerc) return '';
+		return '<div class="cal-legend">' + (hasPoya ? '<span><i class="poya"></i>Poya day</span>' : '') +
+			(hasMerc ? '<span><i class="merc"></i>Mercantile holiday</span>' : '') + '</div>';
+	}
 	const calState = { view: 'month', year: new Date().getFullYear(), month: new Date().getMonth(), selected: null, loadedKey: null, leaveYearNum: null, allByDate: {}, byDate: {}, names: {}, colorIndex: {}, coverByDate: {}, meMode: true, large: false };
 
 	/** Me mode shows only the signed-in user's leave; otherwise everyone's. */
@@ -2774,7 +2854,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			calColorFor(e.user_id) + ' ' + (i * w).toFixed(2) + '% ' + ((i + 1) * w).toFixed(2) + '%').join(', ') + ')';
 	}
 	/** Large calendar day: the date, then one coloured name tag per person (up to 4). */
-	function calLargeCellHtml(day, people, covers) {
+	function calLargeCellHtml(day, people, covers, hol) {
 		const max = 4;
 		const coverTags = (covers || []).map(x => {
 			const c = calColorFor(x.entry.user_id);
@@ -2783,14 +2863,14 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				'<span class="cal-chip-name">Covering</span>' +
 				'<span class="cal-amt" style="background:' + c + ';color:#fff">' + calCoverDays(x.cover) + '</span></span>';
 		}).join('');
-		return '<span class="cal-num">' + day + '</span>' + coverTags +
+		return '<span class="cal-num">' + day + '</span>' + calHolidayTagHtml(hol) + coverTags +
 			people.slice(0, max).map(e => '<span class="cal-chip" style="background:' + calColorFor(e.user_id) + '"' +
 				' title="' + escHtml(calNameFor(e.user_id) + ' — ' + calEntryLabel(e) + ' (' + calEntryDays(e) + ')') + '">' +
 				'<span class="cal-chip-name">' + escHtml(calNameFor(e.user_id)) + '</span>' + calAmtHtml(e, true) + '</span>').join('') +
 			(people.length > max ? '<span class="cal-more">+' + (people.length - max) + ' more</span>' : '');
 	}
 	/** Large calendar in Me mode: "Full day leave" / "Half day leave", and "Cover for <leave day>" with how it was covered. */
-	function calMeLargeCellHtml(day, people, covers) {
+	function calMeLargeCellHtml(day, people, covers, hol) {
 		// "Dec 04"
 		const fmtLeaveDay = iso => { const d = parseYmdLocal(iso); return d ? MONTHS[d.getMonth()].slice(0, 3) + ' ' + String(d.getDate()).padStart(2, '0') : iso; };
 		const coverHow = c => c.kind === 'time' ? (c.from || '?') + '–' + (c.to || '?') : c.kind === 'half' ? 'Half Day' : 'Full Day';
@@ -2798,7 +2878,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			people.map(e => '<span class="cal-me-tag leave">Leave<small>• ' + (calIsHalfDay(e) ? 'Half Day' : 'Full Day') + '</small></span>').join('') +
 			(covers || []).map(x => '<span class="cal-me-tag cover">Cover for ' + escHtml(fmtLeaveDay(x.entry.date)) +
 				'<small>• ' + escHtml(coverHow(x.cover)) + '</small></span>').join('');
-		return '<span class="cal-num">' + day + '</span>' + (tags ? '<span class="cal-me-body">' + tags + '</span>' : '');
+		return '<span class="cal-num">' + day + '</span>' + calHolidayTagHtml(hol) + (tags ? '<span class="cal-me-body">' + tags + '</span>' : '');
 	}
 	/** Colour key for the given user ids. */
 	function calLegendHtml(userIds, coverColor) {
@@ -2903,20 +2983,24 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		for (let i = 0; i < lead; i++) html += '<div class="cal-day other"></div>';
 		const monthUsers = {};
 		let monthCoverColor = '';
+		let monthPoya = false, monthMerc = false;
 		for (let d = 1; d <= daysInMonth; d++) {
 			const iso = calYmd(y, m, d);
+			const hol = SL_HOLIDAYS[iso];
+			if (hol) { monthPoya = monthPoya || hol.poya; monthMerc = monthMerc || hol.merc; }
 			const dow = new Date(y, m, d).getDay();
 			const people = calPeopleOn(iso);
 			people.forEach(e => { monthUsers[e.user_id] = true; });
 			const cls = ['cal-day'];
 			if (dow === 0 || dow === 6) cls.push('weekend');
 			if (people.length && !calState.large) cls.push('has');
+			if (hol) cls.push(hol.merc ? 'hol-merc' : 'hol-poya');
 			if (iso === todayIso) cls.push('today');
 			if (iso === sel) cls.push('selected');
 			const covers = calState.coverByDate[iso] || [];
 			const coverColor = covers.length ? calColorFor(covers[0].entry.user_id) : '';
 			if (covers.length && !people.length) cls.push('cover');
-			const names = people.map(e => calNameFor(e.user_id) + ' (' + calEntryDays(e) + ')')
+			const names = (hol ? [hol.name] : []).concat(people.map(e => calNameFor(e.user_id) + ' (' + calEntryDays(e) + ')'))
 				.concat(covers.map(x => 'Covering day (' + calCoverLabel(x.cover) + ') for leave on ' + calShortDate(x.entry.date)))
 				.join(', ');
 			const meLarge = calState.large && calState.meMode;
@@ -2930,7 +3014,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				(cellStyle ? ' style="' + cellStyle + '"' : '') +
 				' title="' + escHtml(names || 'No leave') + '"' +
 				' aria-label="' + escHtml(calFmtDate(iso) + ': ' + (people.length ? people.length + ' on leave' : 'no leave')) + '">' +
-				(meLarge ? calMeLargeCellHtml(d, people, covers) : calState.large ? calLargeCellHtml(d, people, covers) : d) + '</button>';
+				(meLarge ? calMeLargeCellHtml(d, people, covers, hol) : calState.large ? calLargeCellHtml(d, people, covers, hol) : d + calHolidayDotsHtml(hol)) + '</button>';
 			if (covers.length) monthCoverColor = coverColor;
 		}
 		const meColor = calColorFor(calMeUserId());
@@ -2941,6 +3025,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				? '<div class="cal-legend"><span><i style="background:' + meColor + '"></i>Leave day</span>' +
 					'<span><i style="background:' + calTint(meColor) + ';outline:1px dashed ' + meColor + '"></i>Covering day</span></div>'
 				: calLegendHtml(Object.keys(monthUsers), monthCoverColor));
+		html += calHolidayLegendHtml(monthPoya, monthMerc);
 		const body = document.getElementById('calBody');
 		body.innerHTML = html;
 		body.querySelectorAll('button.cal-day').forEach(btn => {
@@ -3056,12 +3141,15 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const s = calState.selected;
 		const hide = () => { box.style.display = 'none'; box.innerHTML = ''; };
 		if (!s || s.kind !== 'day' || calState.view !== 'month') return hide();
-		if (!(calState.byDate[s.date] || []).length && !(calState.coverByDate[s.date] || []).length) return hide();
+		const hol = SL_HOLIDAYS[s.date];
+		if (!hol && !(calState.byDate[s.date] || []).length && !(calState.coverByDate[s.date] || []).length) return hide();
 		const who = !calState.meMode ? 'On leave' : calViewingOther() ? escHtml(calMeName()) + '’s leave' : 'My leave';
 		box.style.display = 'block';
 		const list = calState.byDate[s.date] || [];
 		const covers = calState.coverByDate[s.date] || [];
-		box.innerHTML = '<h4>' + who + ' — ' + escHtml(calFmtDate(s.date)) + '</h4>' +
+		box.innerHTML = '<h4>' + (list.length || covers.length ? who + ' — ' : '') + escHtml(calFmtDate(s.date)) + '</h4>' +
+			(hol ? '<div class="cal-person"><span class="cal-dot ' + (hol.merc ? 'merc' : 'poya') + '"></span><div>' +
+				'<div class="who">' + escHtml(hol.name) + '</div><div class="what">' + calHolidayType(hol) + '</div></div></div>' : '') +
 			list.map(e =>
 				'<div class="cal-person"><span class="cal-dot" style="background:' + calColorFor(e.user_id) + '"></span><div>' +
 				'<div class="who">' + escHtml(calNameFor(e.user_id)) + '</div>' +
