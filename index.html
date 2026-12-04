@@ -115,8 +115,7 @@
 		@media (max-width: 900px) { .sidebar-cal { max-width: 420px; } }
 		.cal-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; margin-bottom: 0.4rem; }
 		.cal-nav .btn-ghost { margin-left: 0; padding: 0.15rem 0.55rem; font-size: 1rem; line-height: 1.3; }
-		.cal-title { flex: 1; background: none; border: none; font-size: 0.95rem; font-weight: 700; color: var(--primary); cursor: pointer; padding: 0.2rem 0.3rem; border-radius: 4px; text-align: center; }
-		.cal-title:hover { background: var(--primary-light); }
+		.cal-title { flex: 1; background: none; border: none; font-size: 0.95rem; font-weight: 700; color: var(--primary); padding: 0.2rem 0.3rem; margin: 0; text-align: center; }
 		.cal-sub-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; margin-bottom: 0.5rem; }
 		.cal-sub-nav .btn-ghost { margin-left: 0; padding: 0.2rem 0.6rem; font-size: 0.78rem; }
 		.cal-view-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
@@ -501,7 +500,7 @@
 		<label class="cal-me-toggle"><input type="checkbox" id="calMeMode" checked> Me mode <span class="sub" id="calMeModeHint"></span></label>
 		<div class="cal-nav">
 			<button type="button" class="btn-ghost" id="calPrevBtn" aria-label="Previous">‹</button>
-			<button type="button" class="cal-title" id="calTitleBtn" title="Show everyone on leave this month">—</button>
+			<h4 class="cal-title" id="calTitleBtn">—</h4>
 			<button type="button" class="btn-ghost" id="calNextBtn" aria-label="Next">›</button>
 		</div>
 		<div class="cal-sub-nav">
@@ -512,7 +511,7 @@
 			</div>
 		</div>
 		<div id="calBody"><p class="sub">Sign in with your PIN to load the calendar.</p></div>
-		<p class="sub" id="calHint" style="font-size:0.75rem;margin:0.4rem 0 0 0;">Click a day to see who is on leave. Click the month name for the whole month.</p>
+		<p class="sub" id="calHint" style="font-size:0.75rem;margin:0.4rem 0 0 0;">Click a marked day to see its details.</p>
 		<div id="calDetails" class="cal-details" aria-live="polite" style="display:none;"></div>
 	</div>
 </section>
@@ -2881,10 +2880,10 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const ly = isMonth ? null : calLeaveYearPeriod();
 		document.getElementById('calTitleBtn').textContent = isMonth ? (MONTHS[calState.month] + ' ' + calState.year)
 			: ly ? ordinalLeaveYear(ly.leaveYearNum) + ' leave year' : String(calState.year);
-		document.getElementById('calTitleBtn').title = isMonth ? 'Show everyone on leave this month'
+		document.getElementById('calTitleBtn').title = isMonth ? ''
 			: ly ? ly.from.replace(/-/g, '/') + ' – ' + ly.to.replace(/-/g, '/') : 'Year overview';
 		document.getElementById('calHint').textContent = isMonth
-			? 'Click a day to see who is on leave. Click the month name for the whole month.'
+			? 'Click a marked day to see its details.'
 			: 'Click a month to see who is on leave that month.';
 		if (isMonth) renderCalendarMonth(); else renderCalendarYear();
 		renderCalendarDetails();
@@ -2942,7 +2941,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		body.innerHTML = html;
 		body.querySelectorAll('button.cal-day').forEach(btn => {
 			btn.onclick = () => {
-				calState.selected = { kind: 'day', date: btn.getAttribute('data-date') };
+				const date = btn.getAttribute('data-date');
+				calState.selected = calState.selected && calState.selected.date === date ? null : { kind: 'day', date };
 				renderCalendar();
 			};
 		});
@@ -3041,7 +3041,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				calState.month = Number(btn.getAttribute('data-month'));
 				calState.year = Number(btn.getAttribute('data-year'));
 				calState.view = 'month';
-				calState.selected = { kind: 'month' };
+				calState.selected = null;
 				loadCalendarData(false);
 			};
 		});
@@ -3050,57 +3050,19 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	function renderCalendarDetails() {
 		const box = document.getElementById('calDetails');
 		const s = calState.selected;
-		if (!s || (s.kind === 'month' && calState.view !== 'month')) { box.style.display = 'none'; box.innerHTML = ''; return; }
+		const hide = () => { box.style.display = 'none'; box.innerHTML = ''; };
+		if (!s || s.kind !== 'day' || calState.view !== 'month') return hide();
+		if (!(calState.byDate[s.date] || []).length && !(calState.coverByDate[s.date] || []).length) return hide();
 		const who = !calState.meMode ? 'On leave' : calViewingOther() ? escHtml(calMeName()) + '’s leave' : 'My leave';
-		const noneWho = calViewingOther() ? escHtml(calMeName()) + ' has' : 'You have';
 		box.style.display = 'block';
-		if (s.kind === 'day') {
-			const list = calState.byDate[s.date] || [];
-			const covers = calState.coverByDate[s.date] || [];
-			let html = '<h4>' + who + ' — ' + escHtml(calFmtDate(s.date)) + '</h4>';
-			if (!list.length && !covers.length) html += '<p class="sub">' + (calState.meMode ? noneWho + ' no leave this day.' : 'Nobody is on leave this day.') + '</p>';
-			html += list.map(e =>
+		const list = calState.byDate[s.date] || [];
+		const covers = calState.coverByDate[s.date] || [];
+		box.innerHTML = '<h4>' + who + ' — ' + escHtml(calFmtDate(s.date)) + '</h4>' +
+			list.map(e =>
 				'<div class="cal-person"><span class="cal-dot" style="background:' + calColorFor(e.user_id) + '"></span><div>' +
 				'<div class="who">' + escHtml(calNameFor(e.user_id)) + '</div>' +
 				'<div class="what">' + calAmtHtml(e, false) + escHtml(calEntryLabel(e)) + '</div></div></div>').join('') +
-				covers.map(calCoverRowHtml).join('');
-			box.innerHTML = html;
-			return;
-		}
-		// Whole month: one row per person with their dates
-		const y = calState.year, m = calState.month;
-		const prefix = y + '-' + String(m + 1).padStart(2, '0') + '-';
-		const perUser = {};
-		Object.keys(calState.byDate).filter(d => d.startsWith(prefix)).sort().forEach(d => {
-			calState.byDate[d].forEach(e => {
-				const u = perUser[e.user_id] = perUser[e.user_id] || { days: 0, entries: [] };
-				u.days += calEntryDays(e);
-				u.entries.push(e);
-			});
-		});
-		const ids = Object.keys(perUser).sort((a, b) => calNameFor(a).localeCompare(calNameFor(b), undefined, { sensitivity: 'base' }));
-		let html = '<h4>' + who + ' in ' + MONTHS[m] + ' ' + y + '</h4>';
-		if (!ids.length) html += '<p class="sub">' + (calState.meMode ? noneWho + ' no leave this month.' : 'Nobody has leave recorded this month.') + '</p>';
-		html += ids.map(id => {
-			const u = perUser[id];
-			const dates = u.entries.map(e => {
-				const d = parseYmdLocal(e.date);
-				const tag = ' (' + calEntryDays(e) + ')';
-				return d.getDate() + ' ' + MONTHS[m].slice(0, 3) + tag;
-			});
-			return '<div class="cal-person"><span class="cal-dot" style="background:' + calColorFor(id) + '"></span><div>' +
-				'<div class="who">' + (calState.meMode ? 'Leave day(s)' : escHtml(calNameFor(id))) + ' <span class="sub">· ' + fmtDayAmount(u.days) + (u.days === 1 ? ' day' : ' days') + '</span></div>' +
-				'<div class="what">' + escHtml(dates.join(', ')) + '</div></div></div>';
-		}).join('');
-		const monthCovers = Object.keys(calState.coverByDate).filter(d => d.startsWith(prefix)).sort()
-			.flatMap(d => calState.coverByDate[d]);
-		if (monthCovers.length) {
-			const c = calColorFor(monthCovers[0].entry.user_id);
-			html += '<div class="cal-person"><span class="cal-dot cover" style="background:' + calTint(c) + ';border-color:' + c + '"></span><div>' +
-				'<div class="who">Covering day(s)</div>' +
-				'<div class="what">' + escHtml(monthCovers.map(x => calShortDate(x.cover.date) + ' (' + calCoverLabel(x.cover) + ')').join(', ')) + '</div></div></div>';
-		}
-		box.innerHTML = html;
+			covers.map(calCoverRowHtml).join('');
 	}
 
 	function calShift(delta) {
@@ -3161,13 +3123,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			calState.month = t.getMonth();
 			calState.view = 'month';
 			calState.leaveYearNum = null;
-			calState.selected = { kind: 'day', date: fmtIsoLocal(t) };
+			calState.selected = null;
 			loadCalendarData(false);
-		};
-		document.getElementById('calTitleBtn').onclick = () => {
-			if (calState.view !== 'month') return;
-			calState.selected = { kind: 'month' };
-			renderCalendar();
 		};
 		document.getElementById('calMeMode').onchange = function() {
 			calState.meMode = this.checked;
