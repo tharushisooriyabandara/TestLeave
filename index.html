@@ -2742,7 +2742,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const daysInMonth = new Date(y, m + 1, 0).getDate();
 		const todayIso = fmtIsoLocal(new Date());
 		const sel = calState.selected && calState.selected.kind === 'day' ? calState.selected.date : '';
-		let html = '<div class="cal-grid">' + CAL_DOW.map(d => '<div class="cal-dow">' + d.slice(0, 2) + '</div>').join('');
+		let html = '<div class="cal-grid">' + CAL_DOW.map(d => '<div class="cal-dow">' + (calState.large ? d : d.slice(0, 2)) + '</div>').join('');
 		for (let i = 0; i < lead; i++) html += '<div class="cal-day other"></div>';
 		const monthUsers = {};
 		for (let d = 1; d <= daysInMonth; d++) {
