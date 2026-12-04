@@ -167,6 +167,9 @@
 		.cal-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 0.7rem; font-size: 0.75rem; color: #444; margin-top: 0.5rem; }
 		.cal-legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
 		.cal-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+		.cal-day.cover { font-weight: 700; }
+		.cal-chip.cal-chip-cover { border: 1px dashed currentColor; }
+		.cal-dot.cover { box-sizing: border-box; border: 1px dashed; }
 		.cal-mini-dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px; margin-top: 0.2rem; min-height: 7px; }
 		.cal-mini-dots i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 		.cal-year { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; }
@@ -2603,7 +2606,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	// ── Team leave calendar ────────────────────────────────────────
 	const CAL_COLORS = ['#1f77b4','#e6194b','#2e9e44','#f58231','#911eb4','#0fa3b1','#d6339b','#9a6324','#3f51b5','#808000','#800000','#00897b','#e6a800','#5d6d7e','#6d4c41','#ad1457'];
 	const CAL_DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-	const calState = { view: 'month', year: new Date().getFullYear(), month: new Date().getMonth(), selected: null, loadedYear: null, allByDate: {}, byDate: {}, names: {}, colorIndex: {}, meMode: true, large: false };
+	const calState = { view: 'month', year: new Date().getFullYear(), month: new Date().getMonth(), selected: null, loadedYear: null, allByDate: {}, byDate: {}, names: {}, colorIndex: {}, coverByDate: {}, meMode: true, large: false };
 
 	/** Me mode shows only the signed-in user's leave; otherwise everyone's. */
 	/** Whose leave Me mode shows: the signed-in user, or the person an admin picked under "Leave records for". */
@@ -2618,6 +2621,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	function calApplyFilter() {
 		calUpdateMeModeHint();
 		const me = calMeUserId();
+		calState.coverByDate = {};
 		if (!calState.meMode) { calState.byDate = calState.allByDate; return; }
 		const out = {};
 		Object.keys(calState.allByDate).forEach(d => {
@@ -2625,6 +2629,37 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			if (mine.length) out[d] = mine;
 		});
 		calState.byDate = out;
+		// Covering days (Me mode only): each cover row of a covered leave, keyed by the day worked.
+		Object.values(out).forEach(list => list.forEach(e => {
+			if (e.full_or_half !== 'covered') return;
+			normalizeCovers(e.cover_details).forEach(c => {
+				const d = String(c.date).slice(0, 10);
+				(calState.coverByDate[d] = calState.coverByDate[d] || []).push({ entry: e, cover: c });
+			});
+		}));
+	}
+
+	/** Lighter shade of a person's colour, for their covering days. */
+	function calTint(color) {
+		const hex = /^#([0-9a-f]{6})$/i.exec(color);
+		if (hex) {
+			const n = parseInt(hex[1], 16);
+			return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',0.3)';
+		}
+		return String(color).replace(/^hsl\((.*)\)$/, 'hsla($1, 0.3)');
+	}
+	function calCoverDays(c) {
+		if (c.kind === 'half') return 0.5;
+		if (c.kind !== 'time') return 1;
+		const hrs = t => { const p = String(t || '').split(':'); return Number(p[0]) + (Number(p[1]) || 0) / 60; };
+		return hrs(c.to) - hrs(c.from) >= 8 ? 1 : 0.5;
+	}
+	function calCoverLabel(c) {
+		return c.kind === 'time' ? (c.from || '?') + '–' + (c.to || '?') : c.kind === 'half' ? 'Half day' : 'Full day';
+	}
+	function calShortDate(iso) {
+		const d = parseYmdLocal(iso);
+		return d ? d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3) : iso;
 	}
 
 	/** Each user keeps one colour: assigned in profile order (by name), so no two users share one until the palette runs out. */
@@ -2677,20 +2712,36 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			calColorFor(e.user_id) + ' ' + (i * w).toFixed(2) + '% ' + ((i + 1) * w).toFixed(2) + '%').join(', ') + ')';
 	}
 	/** Large calendar day: the date, then one coloured name tag per person (up to 4). */
-	function calLargeCellHtml(day, people) {
+	function calLargeCellHtml(day, people, covers) {
 		const max = 4;
-		return '<span class="cal-num">' + day + '</span>' +
+		const coverTags = (covers || []).map(x => {
+			const c = calColorFor(x.entry.user_id);
+			return '<span class="cal-chip cal-chip-cover" style="background:#fff;color:' + c + '"' +
+				' title="' + escHtml('Covering day (' + calCoverLabel(x.cover) + ') for leave on ' + calShortDate(x.entry.date)) + '">' +
+				'<span class="cal-chip-name">Covering</span>' +
+				'<span class="cal-amt" style="background:' + c + ';color:#fff">' + calCoverDays(x.cover) + '</span></span>';
+		}).join('');
+		return '<span class="cal-num">' + day + '</span>' + coverTags +
 			people.slice(0, max).map(e => '<span class="cal-chip" style="background:' + calColorFor(e.user_id) + '"' +
 				' title="' + escHtml(calNameFor(e.user_id) + ' — ' + calEntryLabel(e) + ' (' + calEntryDays(e) + ')') + '">' +
 				'<span class="cal-chip-name">' + escHtml(calNameFor(e.user_id)) + '</span>' + calAmtHtml(e, true) + '</span>').join('') +
 			(people.length > max ? '<span class="cal-more">+' + (people.length - max) + ' more</span>' : '');
 	}
 	/** Colour key for the given user ids. */
-	function calLegendHtml(userIds) {
-		if (!userIds.length) return '<div class="cal-legend"><span class="sub">No leave this month.</span></div>';
+	function calLegendHtml(userIds, coverColor) {
+		const coverKey = coverColor
+			? '<span><i style="background:' + calTint(coverColor) + ';outline:1px dashed ' + coverColor + '"></i>Covering day</span>' : '';
+		if (!userIds.length) return '<div class="cal-legend">' + (coverKey || '<span class="sub">No leave this month.</span>') + '</div>';
 		return '<div class="cal-legend">' + userIds
 			.sort((a, b) => calNameFor(a).localeCompare(calNameFor(b), undefined, { sensitivity: 'base' }))
-			.map(id => '<span><i style="background:' + calColorFor(id) + '"></i>' + escHtml(calNameFor(id)) + '</span>').join('') + '</div>';
+			.map(id => '<span><i style="background:' + calColorFor(id) + '"></i>' + escHtml(calNameFor(id)) + '</span>').join('') + coverKey + '</div>';
+	}
+	function calCoverRowHtml(x) {
+		const c = calColorFor(x.entry.user_id);
+		return '<div class="cal-person"><span class="cal-dot cover" style="background:' + calTint(c) + ';border-color:' + c + '"></span><div>' +
+			'<div class="who">Covering day</div>' +
+			'<div class="what"><span class="cal-amt" style="background:' + c + '">' + calCoverDays(x.cover) + '</span>' +
+			escHtml(calCoverLabel(x.cover) + ' — for leave on ' + calShortDate(x.entry.date)) + '</div></div></div>';
 	}
 	/** Distinct people on leave for a date (first entry per user). */
 	function calPeopleOn(iso) {
@@ -2708,7 +2759,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			const [profiles, entries] = await Promise.all([
 				fetchAllProfiles(),
 				// No user_id: the API returns every user's entries in the range.
-				apiFetch('/entries?' + new URLSearchParams({ from: y + '-01-01', to: y + '-12-31' }), { method: 'GET' })
+				apiFetch('/entries?' + new URLSearchParams({ from: (y - 1) + '-12-01', to: (y + 1) + '-01-31' }), { method: 'GET' })
 			]);
 			if (calState.year !== y) return; // user navigated away while loading
 			const names = {};
@@ -2757,6 +2808,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		let html = '<div class="cal-grid">' + CAL_DOW.map(d => '<div class="cal-dow">' + (calState.large ? d : d.slice(0, 2)) + '</div>').join('');
 		for (let i = 0; i < lead; i++) html += '<div class="cal-day other"></div>';
 		const monthUsers = {};
+		let monthCoverColor = '';
 		for (let d = 1; d <= daysInMonth; d++) {
 			const iso = calYmd(y, m, d);
 			const dow = new Date(y, m, d).getDay();
@@ -2767,14 +2819,23 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			if (people.length && !calState.large) cls.push('has');
 			if (iso === todayIso) cls.push('today');
 			if (iso === sel) cls.push('selected');
-			const names = people.map(e => calNameFor(e.user_id) + ' (' + calEntryDays(e) + ')').join(', ');
+			const covers = calState.coverByDate[iso] || [];
+			const coverColor = covers.length ? calColorFor(covers[0].entry.user_id) : '';
+			if (covers.length && !people.length) cls.push('cover');
+			const names = people.map(e => calNameFor(e.user_id) + ' (' + calEntryDays(e) + ')')
+				.concat(covers.map(x => 'Covering day (' + calCoverLabel(x.cover) + ') for leave on ' + calShortDate(x.entry.date)))
+				.join(', ');
+			let cellStyle = '';
+			if (people.length && !calState.large) cellStyle = 'background:' + calStripes(people);
+			else if (covers.length) cellStyle = 'background:' + calTint(coverColor) + (calState.large ? '' : ';color:' + coverColor);
 			html += '<button type="button" class="' + cls.join(' ') + '" data-date="' + iso + '"' +
-				(people.length && !calState.large ? ' style="background:' + calStripes(people) + '"' : '') +
-				' title="' + escHtml(people.length ? names : 'No leave') + '"' +
+				(cellStyle ? ' style="' + cellStyle + '"' : '') +
+				' title="' + escHtml(names || 'No leave') + '"' +
 				' aria-label="' + escHtml(calFmtDate(iso) + ': ' + (people.length ? people.length + ' on leave' : 'no leave')) + '">' +
-				(calState.large ? calLargeCellHtml(d, people) : d) + '</button>';
+				(calState.large ? calLargeCellHtml(d, people, covers) : d) + '</button>';
+			if (covers.length) monthCoverColor = coverColor;
 		}
-		html += '</div>' + calLegendHtml(Object.keys(monthUsers));
+		html += '</div>' + calLegendHtml(Object.keys(monthUsers), monthCoverColor);
 		const body = document.getElementById('calBody');
 		body.innerHTML = html;
 		body.querySelectorAll('button.cal-day').forEach(btn => {
@@ -2803,7 +2864,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		}
 		html += '</div>';
 		const yearUsers = {};
-		Object.keys(calState.byDate).forEach(d => calState.byDate[d].forEach(e => { yearUsers[e.user_id] = true; }));
+		Object.keys(calState.byDate).filter(d => d.startsWith(y + '-')).forEach(d => calState.byDate[d].forEach(e => { yearUsers[e.user_id] = true; }));
 		html += calLegendHtml(Object.keys(yearUsers)).replace('No leave this month.', 'No leave this year.');
 		const body = document.getElementById('calBody');
 		body.innerHTML = html;
@@ -2826,12 +2887,14 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		box.style.display = 'block';
 		if (s.kind === 'day') {
 			const list = calState.byDate[s.date] || [];
+			const covers = calState.coverByDate[s.date] || [];
 			let html = '<h4>' + who + ' — ' + escHtml(calFmtDate(s.date)) + '</h4>';
-			if (!list.length) html += '<p class="sub">' + (calState.meMode ? noneWho + ' no leave this day.' : 'Nobody is on leave this day.') + '</p>';
+			if (!list.length && !covers.length) html += '<p class="sub">' + (calState.meMode ? noneWho + ' no leave this day.' : 'Nobody is on leave this day.') + '</p>';
 			html += list.map(e =>
 				'<div class="cal-person"><span class="cal-dot" style="background:' + calColorFor(e.user_id) + '"></span><div>' +
 				'<div class="who">' + escHtml(calNameFor(e.user_id)) + '</div>' +
-				'<div class="what">' + calAmtHtml(e, false) + escHtml(calEntryLabel(e)) + '</div></div></div>').join('');
+				'<div class="what">' + calAmtHtml(e, false) + escHtml(calEntryLabel(e)) + '</div></div></div>').join('') +
+				covers.map(calCoverRowHtml).join('');
 			box.innerHTML = html;
 			return;
 		}
@@ -2860,6 +2923,14 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				'<div class="who">' + escHtml(calNameFor(id)) + ' <span class="sub">· ' + fmtDayAmount(u.days) + (u.days === 1 ? ' day' : ' days') + '</span></div>' +
 				'<div class="what">' + escHtml(dates.join(', ')) + '</div></div></div>';
 		}).join('');
+		const monthCovers = Object.keys(calState.coverByDate).filter(d => d.startsWith(prefix)).sort()
+			.flatMap(d => calState.coverByDate[d]);
+		if (monthCovers.length) {
+			const c = calColorFor(monthCovers[0].entry.user_id);
+			html += '<div class="cal-person"><span class="cal-dot cover" style="background:' + calTint(c) + ';border-color:' + c + '"></span><div>' +
+				'<div class="who">Covering days</div>' +
+				'<div class="what">' + escHtml(monthCovers.map(x => calShortDate(x.cover.date) + ' (' + calCoverLabel(x.cover) + ')').join(', ')) + '</div></div></div>';
+		}
 		box.innerHTML = html;
 	}
 
