@@ -3089,7 +3089,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				return d.getDate() + ' ' + MONTHS[m].slice(0, 3) + tag;
 			});
 			return '<div class="cal-person"><span class="cal-dot" style="background:' + calColorFor(id) + '"></span><div>' +
-				'<div class="who">' + escHtml(calNameFor(id)) + ' <span class="sub">· ' + fmtDayAmount(u.days) + (u.days === 1 ? ' day' : ' days') + '</span></div>' +
+				'<div class="who">' + (calState.meMode ? 'Leave day(s)' : escHtml(calNameFor(id))) + ' <span class="sub">· ' + fmtDayAmount(u.days) + (u.days === 1 ? ' day' : ' days') + '</span></div>' +
 				'<div class="what">' + escHtml(dates.join(', ')) + '</div></div></div>';
 		}).join('');
 		const monthCovers = Object.keys(calState.coverByDate).filter(d => d.startsWith(prefix)).sort()
@@ -3097,7 +3097,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		if (monthCovers.length) {
 			const c = calColorFor(monthCovers[0].entry.user_id);
 			html += '<div class="cal-person"><span class="cal-dot cover" style="background:' + calTint(c) + ';border-color:' + c + '"></span><div>' +
-				'<div class="who">Covering days</div>' +
+				'<div class="who">Covering day(s)</div>' +
 				'<div class="what">' + escHtml(monthCovers.map(x => calShortDate(x.cover.date) + ' (' + calCoverLabel(x.cover) + ')').join(', ')) + '</div></div></div>';
 		}
 		box.innerHTML = html;
