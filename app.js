@@ -140,6 +140,28 @@ app.delete('/api/entries/:id', async (req, res) => {
 // ── Company holidays (admins add them; everyone's calendar shows them) ──
 const HOLIDAY_FIELDS = ['id', 'date', 'name'];
 
+// Databases created before this feature lack the table: create it on first use, so no
+// manual migration is needed on the server (same as npm run migrate-company-holidays).
+let holidaysTableReady = null;
+function ensureHolidaysTable() {
+	if (!holidaysTableReady) {
+		holidaysTableReady = pool.query(
+			'CREATE TABLE IF NOT EXISTS company_holidays (' +
+			'  id         VARCHAR(64)  NOT NULL,' +
+			'  `date`     DATE         NOT NULL,' +
+			'  name       VARCHAR(120) NOT NULL,' +
+			'  created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,' +
+			'  PRIMARY KEY (id),' +
+			'  KEY company_holidays_date_idx (`date`)' +
+			') ENGINE=InnoDB'
+		).catch(err => { holidaysTableReady = null; throw err; }); // retry next time if it failed
+	}
+	return holidaysTableReady;
+}
+app.use('/api/holidays', async (req, res, next) => {
+	try { await ensureHolidaysTable(); next(); } catch (err) { next(err); }
+});
+
 app.get('/api/holidays', async (req, res) => {
 	const { from, to } = req.query;
 	const [rows] = from && to
