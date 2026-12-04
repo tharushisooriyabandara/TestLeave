@@ -4,6 +4,8 @@
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>Leave Logs — Delivergate Pvt Ltd</title>
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css">
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"></script>
 	<style>
 		:root { --primary: #003366; --primary-light: #e6eef5; --text: #222; --border: #ccc; }
 		* { box-sizing: border-box; }
@@ -40,6 +42,12 @@
 		.card-body p { margin: 0.5rem 0; }
 		table { width: 100%; border-collapse: collapse; margin: 0.5rem 0; font-size: 0.95rem; }
 		th, td { padding: 0.5rem 0.75rem; text-align: left; border-bottom: 1px solid #eee; }
+		tr.has-extra > td { border-bottom: none; }
+		tr.entry-extra-row > td { padding-top: 0; font-size: 0.875rem; color: #555; white-space: pre-wrap; word-break: break-word; }
+		.cover-chip { display: inline-block; margin: 0.15rem 0.35rem 0.15rem 0; padding: 0.1rem 0.55rem; border: 1px solid var(--border); border-radius: 999px; background: var(--primary-light); color: var(--text); white-space: nowrap; }
+		.cover-chip:first-of-type { margin-left: 0.35rem; }
+		.cover-row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.4rem; }
+		.cover-row input, .cover-row select { padding: 0.4rem; border: 1px solid var(--border); border-radius: 4px; }
 		th { background: var(--primary-light); color: var(--primary); font-weight: 600; }
 		.sub { font-size: 0.9rem; color: #555; }
 		.period-filter-row { margin: 0 0 0.75rem 0; }
@@ -60,12 +68,12 @@
 		.btn-edit:hover { background: #d5e3ef; }
 		.btn-ghost { background: transparent; color: var(--primary); border: 1px solid var(--border); font-size: 0.85rem; padding: 0.35rem 0.75rem; border-radius: 4px; cursor: pointer; font-weight: 600; margin-left: 0.5rem; }
 		.btn-ghost:hover { background: var(--primary-light); }
-		.balance-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 0.5rem; }
+		.balance-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-top: 0.5rem; }
 		@media (max-width: 600px) { .balance-grid { grid-template-columns: 1fr; } }
-		.balance-box { background: white; border: 2px solid var(--primary-light); border-radius: 8px; padding: 1rem; text-align: center; }
+		.balance-box { background: white; border: 2px solid var(--primary-light); border-radius: 8px; padding: 1rem; text-align: center; display: flex; flex-direction: column; }
 		.balance-box h3 { margin: 0 0 0.5rem 0; font-size: 1rem; color: var(--primary); }
 		.balance-box .balance-total { font-size: 0.85rem; color: #555; margin-bottom: 0.75rem; }
-		.balance-box-inner { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.5rem; }
+		.balance-box-inner { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: auto; }
 		.balance-cell { background: var(--primary-light); border-radius: 6px; padding: 0.6rem 0.5rem; }
 		.balance-cell .label { font-size: 0.75rem; font-weight: 600; color: var(--primary); text-transform: uppercase; letter-spacing: 0.02em; margin-bottom: 0.25rem; }
 		.balance-cell .value { font-size: 1.5rem; font-weight: 700; color: var(--primary); }
@@ -284,6 +292,8 @@
 						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">To</th>
 						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Annual</th>
 						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Casual</th>
+						<th class="leave-ent-study" style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Study</th>
+						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);" title="Annual days carried to the next leave year">Carry → next</th>
 						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Actions</th>
 					</tr>
 				</thead>
@@ -309,6 +319,14 @@
 			<label for="leaveEntCasual">Casual leave (days)</label>
 			<input type="number" id="leaveEntCasual" min="0" step="0.5" value="6">
 		</div>
+		<div class="form-row leave-ent-study">
+			<label for="leaveEntStudy">Study leave (days)</label>
+			<input type="number" id="leaveEntStudy" min="0" step="0.5" value="0">
+		</div>
+		<div class="form-row">
+			<label for="leaveEntCarryAnnual">Carry annual to next year (days)</label>
+			<input type="number" id="leaveEntCarryAnnual" min="0" step="0.5" value="0">
+		</div>
 		<div class="modal-actions">
 			<button type="button" class="btn btn-primary" id="leaveEntSaveBtn">Save year</button>
 			<button type="button" class="btn btn-ghost" id="leaveEntCancelEditBtn" style="display:none;">Cancel edit</button>
@@ -324,13 +342,14 @@
 			<div class="form-row">
 				<label for="leaveType">Leave type</label>
 				<select id="leaveType" required>
-					<option value="annual">Annual Leave</option>
-					<option value="casual" selected>Casual Leave</option>
+					<option value="annual" id="leaveTypeAnnualOpt">Annual Leave</option>
+					<option value="casual" id="leaveTypeCasualOpt" selected>Casual Leave</option>
+					<option value="study" id="leaveTypeStudyOpt" hidden disabled>Study Leave</option>
 				</select>
 			</div>
 			<div class="form-row">
-				<label for="leaveDate">Leave date</label>
-				<input type="date" id="leaveDate" required>
+				<label for="leaveDate" id="leaveDateLabel">Leave Date(s)</label>
+				<input type="text" id="leaveDate" placeholder="Click to pick one or more days" autocomplete="off">
 			</div>
 			<div class="form-row">
 				<label>Full / Half / Covered</label>
@@ -339,6 +358,11 @@
 					<option value="half">Half day</option>
 					<option value="covered">Covered</option>
 				</select>
+			</div>
+			<div class="form-row" id="coverSection" style="display:none;">
+				<label>Covered by <span class="sub" style="font-weight:400;">(days worked to cover this leave)</span></label>
+				<div id="coverRows"></div>
+				<button type="button" class="btn-ghost" id="addCoverRowBtn" style="margin-left:0;">+ Add another cover day</button>
 			</div>
 			<div class="form-row">
 				<label for="notes">Reason for leave</label>
@@ -403,21 +427,31 @@
 					<select id="periodLeaveYearSelect"></select>
 				</span>
 			</p>
+			<p id="noLeaveAllocatedMsg" class="sub" style="display:none;">No leave allocated for this leave year.</p>
 			<div class="balance-grid">
-				<div class="balance-box">
+				<div class="balance-box" id="annualBalanceBox">
 					<h3>Annual Leave</h3>
 					<div class="balance-total">Total: <span id="annualEntitle">—</span> days</div>
+					<div class="balance-total" id="annualCarryInfo" style="display:none;margin-top:-0.5rem;"></div>
 					<div class="balance-box-inner">
 						<div class="balance-cell"><div class="label">Used</div><div class="value" id="annualUsed">0</div></div>
 						<div class="balance-cell remain"><div class="label">Remain</div><div class="value" id="annualRemain">—</div></div>
 					</div>
 				</div>
-				<div class="balance-box">
+				<div class="balance-box" id="casualBalanceBox">
 					<h3>Casual Leave</h3>
 					<div class="balance-total">Total: <span id="casualEntitle">—</span> days</div>
 					<div class="balance-box-inner">
 						<div class="balance-cell"><div class="label">Used</div><div class="value" id="casualUsed">0</div></div>
 						<div class="balance-cell remain"><div class="label">Remain</div><div class="value" id="casualRemain">—</div></div>
+					</div>
+				</div>
+				<div class="balance-box" id="studyBalanceBox" style="display:none;">
+					<h3>Study Leave</h3>
+					<div class="balance-total">Total: <span id="studyEntitle">—</span> days</div>
+					<div class="balance-box-inner">
+						<div class="balance-cell"><div class="label">Used</div><div class="value" id="studyUsed">0</div></div>
+						<div class="balance-cell remain"><div class="label">Remain</div><div class="value" id="studyRemain">—</div></div>
 					</div>
 				</div>
 			</div>
@@ -497,22 +531,16 @@
 <div class="toast" id="toast"></div>
 
 <!--
-Supabase: admin Remove user runs DELETE on leave_entries then leave_profiles.
-If remove fails with 401/403, add RLS policies, e.g.:
-  create policy "anon delete entries" on leave_entries for delete using (true);
-  create policy "anon delete profiles" on leave_profiles for delete using (true);
-Admin user list selects pin — restrict API keys / RLS in production.
+Data is stored in MySQL through the API in server.js (tables in schema.sql).
+Open this page via the server (npm start → http://localhost:3000), not as a file.
+Admin user list includes PINs — restrict access to the server in production.
 
-Career timeline (run once in Supabase SQL editor):
-  alter table leave_profiles add column if not exists career_timeline jsonb default '[]'::jsonb;
-  alter table leave_profiles add column if not exists leave_entitlements jsonb default '[]'::jsonb;
 Example career: [{"title":"Intern","from":"2025-03-03","to":"2025-12-03"},{"title":"Associate QA","from":"2025-12-03","to":null}]
 Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"casual":6},{"from":"2025-12-03","to":"2026-12-03","annual":0,"casual":6}]
 -->
 
 <script>
-	const SUPABASE_URL = 'https://bqjtlemxbihnnsqhnrqq.supabase.co';
-	const SUPABASE_KEY = 'sb_publishable_UBXiN3wtRyJVYIXd-c9zrg_Tw90LHlC';
+	const API_BASE = '/api';
 	const STORAGE_KEY_JOIN = 'delivergate_join_date';
 	const STORAGE_KEY_USER = 'delivergate_user_id';
 	const STORAGE_KEY_PROFILE_NAME = 'delivergate_profile_name';
@@ -572,40 +600,37 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	}
 
 	async function fetchProfileByPin(pin) {
-		const p = String(pin || '').trim();
-		const rows = await sbFetch(
-			'/rest/v1/leave_profiles?pin=eq.' + encodeURIComponent(p) + '&select=id,name,join_date,role',
-			{ method: 'GET' }
-		);
-		return Array.isArray(rows) && rows.length ? rows[0] : null;
+		return await apiFetch('/login', {
+			method: 'POST',
+			body: JSON.stringify({ pin: String(pin || '').trim() })
+		});
 	}
 
 	async function insertProfile(row) {
-		return await sbFetch('/rest/v1/leave_profiles', { method: 'POST', body: JSON.stringify(row) });
+		return await apiFetch('/profiles', { method: 'POST', body: JSON.stringify(row) });
 	}
 
 	async function patchProfileJoinDate(profileId, joinDateIso) {
 		if (!profileId || !joinDateIso) return;
-		await sbFetch('/rest/v1/leave_profiles?id=eq.' + encodeURIComponent(profileId), {
-			method: 'PATCH',
-			body: JSON.stringify({ join_date: joinDateIso })
-		});
+		await patchProfileById(profileId, { join_date: joinDateIso });
 	}
 
 	async function patchMyProfile(patch) {
 		const id = getUserId();
 		if (!id) throw new Error('Not signed in');
-		await sbFetch('/rest/v1/leave_profiles?id=eq.' + encodeURIComponent(id), {
+		await patchProfileById(id, patch);
+	}
+
+	async function patchProfileById(profileId, patch) {
+		await apiFetch('/profiles/' + encodeURIComponent(profileId), {
 			method: 'PATCH',
 			body: JSON.stringify(patch)
 		});
 	}
 
-	async function patchProfileById(profileId, patch) {
-		await sbFetch('/rest/v1/leave_profiles?id=eq.' + encodeURIComponent(profileId), {
-			method: 'PATCH',
-			body: JSON.stringify(patch)
-		});
+	async function fetchAllProfiles() {
+		const rows = await apiFetch('/profiles', { method: 'GET' });
+		return Array.isArray(rows) ? rows : [];
 	}
 
 	function showMainApp(show) {
@@ -706,32 +731,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 
 	async function fetchProfileById(profileId) {
 		if (!profileId) return null;
-		const base = '/rest/v1/leave_profiles?id=eq.' + encodeURIComponent(profileId);
-		let p = null;
-		try {
-			const rows = await sbFetch(base + '&select=id,name,join_date,career_timeline,leave_entitlements', { method: 'GET' });
-			p = Array.isArray(rows) && rows.length ? rows[0] : null;
-		} catch (e1) {
-			try {
-				const rows = await sbFetch(base + '&select=id,name,join_date,career_timeline', { method: 'GET' });
-				p = Array.isArray(rows) && rows.length ? rows[0] : null;
-				if (p && p.leave_entitlements == null) p.leave_entitlements = [];
-			} catch (e2) {
-				try {
-					const rows = await sbFetch(base + '&select=id,name,join_date,leave_entitlements', { method: 'GET' });
-					p = Array.isArray(rows) && rows.length ? rows[0] : null;
-					if (p && p.career_timeline == null) p.career_timeline = [];
-				} catch (e3) {
-					const rows = await sbFetch(base + '&select=id,name,join_date', { method: 'GET' });
-					p = Array.isArray(rows) && rows.length ? rows[0] : null;
-					if (p) {
-						p.career_timeline = [];
-						p.leave_entitlements = [];
-					}
-				}
-			}
-		}
-		return p;
+		return await apiFetch('/profiles/' + encodeURIComponent(profileId), { method: 'GET' });
 	}
 
 	async function fetchSubjectProfile() {
@@ -796,6 +796,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			renderCareerTimelineList(profile ? profile.career_timeline : null, profile ? profile.leave_entitlements : null);
 			subjectCareerTimelineCache = profile ? profile.career_timeline : null;
 			subjectLeaveEntitlementsCache = profile ? profile.leave_entitlements : null;
+			updateLeaveTypeOptions();
 			if (banner) {
 				if (isAdmin() && subjectId !== signedInId) {
 					banner.style.display = 'block';
@@ -813,6 +814,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			renderCareerTimelineList(null, null);
 			subjectCareerTimelineCache = null;
 			subjectLeaveEntitlementsCache = null;
+			updateLeaveTypeOptions();
 			if (nameEl) nameEl.textContent = getLeaveSubjectDisplayName();
 			showToast('Could not load profile timeline: ' + err.message, true);
 		}
@@ -953,12 +955,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			await refreshTable();
 			showToast('Career timeline saved for ' + getCareerManageDisplayName() + ' ✓');
 		} catch (err) {
-			const msg = String(err.message || '');
-			if (/career_timeline|column|42703/i.test(msg)) {
-				showToast('Add career_timeline column in Supabase first (see comment in page source).', true);
-			} else {
-				showToast('Could not save career timeline: ' + msg, true);
-			}
+			showToast('Could not save career timeline: ' + String(err.message || ''), true);
 		}
 	}
 
@@ -975,7 +972,9 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				from: String(x.from).slice(0, 10),
 				to: String(x.to).slice(0, 10),
 				annual: Math.max(0, Number(x.annual) || 0),
-				casual: Math.max(0, Number(x.casual != null ? x.casual : x.casualDays) || 0)
+				casual: Math.max(0, Number(x.casual != null ? x.casual : x.casualDays) || 0),
+				study: Math.max(0, Number(x.study) || 0),
+				carry_annual: Math.max(0, Number(x.carry_annual) || 0)
 			}))
 			.sort((a, b) => a.from.localeCompare(b.from));
 	}
@@ -1023,6 +1022,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('leaveEntTo').value = toIso || '';
 		document.getElementById('leaveEntAnnual').value = def.annual;
 		document.getElementById('leaveEntCasual').value = def.casualDays;
+		document.getElementById('leaveEntStudy').value = list.length ? list[list.length - 1].study : 0;
+		document.getElementById('leaveEntCarryAnnual').value = 0;
 	}
 
 	function renderLeaveYearsTable(list) {
@@ -1030,7 +1031,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		if (!tbody) return;
 		leaveEntCachedList = parseLeaveEntitlements(list);
 		if (!leaveEntCachedList.length) {
-			tbody.innerHTML = '<tr><td colspan="6" class="sub" style="padding:0.5rem;">No leave years yet — add the first one below.</td></tr>';
+			tbody.innerHTML = '<tr><td colspan="8" class="sub" style="padding:0.5rem;">No leave years yet — add the first one below.</td></tr>';
 			return;
 		}
 		tbody.innerHTML = leaveEntCachedList.map((item, idx) =>
@@ -1038,8 +1039,12 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			'<td style="padding:0.45rem;border-bottom:1px solid #eee;font-weight:600;">Year ' + (idx + 1) + '</td>' +
 			'<td style="padding:0.45rem;border-bottom:1px solid #eee;">' + escHtml(item.from) + '</td>' +
 			'<td style="padding:0.45rem;border-bottom:1px solid #eee;">' + escHtml(item.to) + '</td>' +
-			'<td style="padding:0.45rem;border-bottom:1px solid #eee;">' + escHtml(fmtDayAmount(item.annual)) + '</td>' +
+			'<td style="padding:0.45rem;border-bottom:1px solid #eee;">' + escHtml(fmtDayAmount(item.annual)) +
+				(idx > 0 && leaveEntCachedList[idx - 1].carry_annual
+					? ' <span class="sub">(+' + escHtml(fmtDayAmount(leaveEntCachedList[idx - 1].carry_annual)) + ' carried)</span>' : '') + '</td>' +
 			'<td style="padding:0.45rem;border-bottom:1px solid #eee;">' + escHtml(fmtDayAmount(item.casual)) + '</td>' +
+			'<td class="leave-ent-study" style="padding:0.45rem;border-bottom:1px solid #eee;">' + escHtml(fmtDayAmount(item.study)) + '</td>' +
+			'<td style="padding:0.45rem;border-bottom:1px solid #eee;">' + (item.carry_annual ? escHtml(fmtDayAmount(item.carry_annual)) : '—') + '</td>' +
 			'<td style="padding:0.45rem;border-bottom:1px solid #eee;white-space:nowrap;">' +
 			'<button type="button" class="btn-edit leave-year-edit-btn" data-from="' + escHtml(item.from) + '">Edit</button> ' +
 			'<button type="button" class="btn-danger leave-year-delete-btn" data-from="' + escHtml(item.from) + '">Delete</button>' +
@@ -1064,6 +1069,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('leaveEntTo').value = item.to;
 		document.getElementById('leaveEntAnnual').value = item.annual;
 		document.getElementById('leaveEntCasual').value = item.casual;
+		document.getElementById('leaveEntStudy').value = item.study;
+		document.getElementById('leaveEntCarryAnnual').value = item.carry_annual;
 		document.getElementById('leaveEntFrom').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 	}
 
@@ -1106,18 +1113,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	}
 
 	function getLatestLeavePeriod() {
-		const custom = parseLeaveEntitlements(subjectLeaveEntitlementsCache);
-		if (custom.length) {
-			const i = custom.length - 1;
-			const last = custom[i];
-			return {
-				leaveYearNum: i + 1,
-				from: last.from,
-				to: last.to,
-				annual: last.annual,
-				casualDays: last.casual
-			};
-		}
+		const custom = buildLeaveYearPeriodsFromEntitlements(subjectLeaveEntitlementsCache);
+		if (custom) return custom[custom.length - 1];
 		const today = fmtIsoLocal(new Date());
 		const active = findLeavePeriodForDate(today);
 		if (active) return active;
@@ -1184,6 +1181,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const to = document.getElementById('leaveEntTo').value.trim();
 		const annual = Number(document.getElementById('leaveEntAnnual').value);
 		const casual = Number(document.getElementById('leaveEntCasual').value);
+		const study = Number(document.getElementById('leaveEntStudy').value);
+		const carry = Number(document.getElementById('leaveEntCarryAnnual').value);
 		const editKey = document.getElementById('leaveEntEditFromKey').value.trim();
 		if (from.length < 10 || to.length < 10) {
 			showToast('Enter both From and To dates.', true);
@@ -1197,7 +1196,9 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			from: from.slice(0, 10),
 			to: to.slice(0, 10),
 			annual: Math.max(0, Number.isNaN(annual) ? 0 : annual),
-			casual: Math.max(0, Number.isNaN(casual) ? 0 : casual)
+			casual: Math.max(0, Number.isNaN(casual) ? 0 : casual),
+			study: Math.max(0, Number.isNaN(study) ? 0 : study),
+			carry_annual: Math.max(0, Number.isNaN(carry) ? 0 : carry)
 		};
 		try {
 			let list = leaveEntCachedList.slice();
@@ -1209,22 +1210,32 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				if (dup >= 0) list[dup] = record;
 				else list.push(record);
 			}
-			await persistLeaveEntitlementsList(list);
-			showToast(editKey ? 'Leave year updated ✓' : 'Leave year saved ✓');
-		} catch (err) {
-			const msg = String(err.message || '');
-			if (/leave_entitlements|column|42703/i.test(msg)) {
-				showToast('Add leave_entitlements column in Supabase (see comment in page source).', true);
-			} else {
-				showToast('Could not save leave year: ' + msg, true);
+			list = parseLeaveEntitlements(list);
+			const idx = list.findIndex(x => x.from === record.from);
+			if (record.carry_annual > 0) {
+				// Can't carry more than this year's unused annual leave (its own + any carried in).
+				const carriedIn = idx > 0 ? list[idx - 1].carry_annual : 0;
+				const qs = new URLSearchParams({ user_id: subjectId, from: record.from, to: record.to });
+				const used = sumUsageFromEntries(await apiFetch('/entries?' + qs, { method: 'GET' })).annualUsed;
+				const unused = Math.max(0, record.annual + carriedIn - used);
+				if (record.carry_annual > unused + 1e-9) {
+					showToast('Only ' + fmtDayAmount(unused) + ' unused annual days in this year to carry.', true);
+					return;
+				}
 			}
+			await persistLeaveEntitlementsList(list);
+			const noNext = record.carry_annual > 0 && idx === list.length - 1;
+			showToast((editKey ? 'Leave year updated ✓' : 'Leave year saved ✓') +
+				(noNext ? ' Carried days apply once the next leave year is added.' : ''));
+		} catch (err) {
+			showToast('Could not save leave year: ' + String(err.message || ''), true);
 		}
 	}
 
 	function getDefaultPolicyEntitlement(leaveYearNum) {
 		const n = parseInt(leaveYearNum, 10);
-		if (Number.isNaN(n) || n <= 2) return { annual: 0, casualDays: 6 };
-		return { annual: 10, casualDays: 7 };
+		if (Number.isNaN(n) || n <= 2) return { annual: 0, casualDays: 6, studyDays: 0 };
+		return { annual: 10, casualDays: 7, studyDays: 0 };
 	}
 
 	function applyProfileSession(profile) {
@@ -1365,8 +1376,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		if (!tbody) return;
 		tbody.innerHTML = '<tr><td colspan="6" class="sub">Loading…</td></tr>';
 		try {
-			const rows = await sbFetch('/rest/v1/leave_profiles?select=id,name,join_date,role,pin&order=name.asc', { method: 'GET' });
-			const list = Array.isArray(rows) ? rows : [];
+			const list = await fetchAllProfiles();
 			if (list.length === 0) {
 				tbody.innerHTML = '<tr><td colspan="6" class="sub">No profiles yet.</td></tr>';
 				return;
@@ -1484,8 +1494,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		}
 		if (!confirm('Remove user "' + displayName + '"?\n\nTheir profile and all leave entries will be deleted. This cannot be undone.')) return;
 		try {
-			await sbFetch('/rest/v1/leave_entries?user_id=eq.' + encodeURIComponent(profileId), { method: 'DELETE' });
-			await sbFetch('/rest/v1/leave_profiles?id=eq.' + encodeURIComponent(profileId), { method: 'DELETE' });
+			// The server deletes the profile's leave entries along with it.
+			await apiFetch('/profiles/' + encodeURIComponent(profileId), { method: 'DELETE' });
 			showToast('User removed ✓');
 			await refreshAdminUsersList();
 			await populateLeaveManageUserSelect();
@@ -1638,8 +1648,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			return;
 		}
 		try {
-			const rows = await sbFetch('/rest/v1/leave_profiles?select=id,name,join_date,role&order=name.asc', { method: 'GET' });
-			const list = Array.isArray(rows) ? rows : [];
+			const list = await fetchAllProfiles();
 			const mine = getUserId();
 			const filtered = list.filter(p => p.id === mine || String(p.role || 'user').toLowerCase() !== 'admin');
 			filtered.sort((a, b) => {
@@ -1676,11 +1685,86 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		}
 	}
 
+	// ── Covered leave: days worked to cover it ─────────────────────
+	const COVER_KINDS = { full: 'Full day', half: 'Half day', time: 'Specific time' };
+
+	function normalizeCovers(raw) {
+		let list = raw;
+		if (typeof raw === 'string') { try { list = JSON.parse(raw); } catch { list = []; } }
+		return (Array.isArray(list) ? list : []).filter(c => c && String(c.date || '').length >= 10);
+	}
+
+	function fmtCover(c) {
+		const what = c.kind === 'time' ? (c.from || '?') + '–' + (c.to || '?') : COVER_KINDS[c.kind] || 'Full day';
+		const d = parseYmdLocal(c.date);
+		const day = d ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ' : '';
+		return day + c.date + ' · ' + what;
+	}
+
+	function addCoverRow(c) {
+		const row = document.createElement('div');
+		row.className = 'cover-row';
+		row.innerHTML =
+			'<input type="date" class="cover-date" aria-label="Cover date">' +
+			'<select class="cover-kind" aria-label="Cover amount">' +
+			Object.entries(COVER_KINDS).map(([v, label]) => '<option value="' + v + '">' + label + '</option>').join('') +
+			'</select>' +
+			'<input type="time" class="cover-from" aria-label="From time"> <span class="cover-time-sep">to</span> ' +
+			'<input type="time" class="cover-to" aria-label="To time">' +
+			'<button type="button" class="btn-danger cover-remove">Remove</button>';
+		row.querySelector('.cover-date').value = c.date || '';
+		row.querySelector('.cover-kind').value = COVER_KINDS[c.kind] ? c.kind : 'full';
+		row.querySelector('.cover-from').value = c.from || '';
+		row.querySelector('.cover-to').value = c.to || '';
+		const syncTime = () => {
+			const show = row.querySelector('.cover-kind').value === 'time';
+			row.querySelectorAll('.cover-from, .cover-to, .cover-time-sep').forEach(el => { el.style.display = show ? '' : 'none'; });
+		};
+		row.querySelector('.cover-kind').onchange = syncTime;
+		row.querySelector('.cover-remove').onclick = () => row.remove();
+		syncTime();
+		document.getElementById('coverRows').appendChild(row);
+	}
+
+	function setCoverRows(list) {
+		document.getElementById('coverRows').innerHTML = '';
+		const covers = normalizeCovers(list);
+		(covers.length ? covers : [{}]).forEach(addCoverRow);
+	}
+
+	function updateCoverSection() {
+		document.getElementById('coverSection').style.display =
+			document.getElementById('fullOrHalf').value === 'covered' ? '' : 'none';
+	}
+
+	/** Cover rows from the form; rows without a date are skipped. Returns null (after a toast) if one is invalid. */
+	function collectCoverRows() {
+		const out = [];
+		for (const row of document.querySelectorAll('#coverRows .cover-row')) {
+			const date = row.querySelector('.cover-date').value;
+			if (!date) continue;
+			const kind = row.querySelector('.cover-kind').value;
+			const c = { date: date, kind: kind };
+			if (kind === 'time') {
+				c.from = row.querySelector('.cover-from').value;
+				c.to = row.querySelector('.cover-to').value;
+				if (!c.from || !c.to || c.to <= c.from) {
+					showToast('Cover on ' + date + ': enter a time range where "to" is after "from".', true);
+					return null;
+				}
+			}
+			out.push(c);
+		}
+		return out.sort((a, b) => a.date.localeCompare(b.date));
+	}
+
 	function openAddLeaveModal(open) {
 		const m = document.getElementById('addLeaveModal');
 		if (!m) return;
 		m.classList.toggle('open', !!open);
 		m.setAttribute('aria-hidden', open ? 'false' : 'true');
+		// Several days can be picked when adding; an edit changes one entry.
+		document.getElementById('leaveDateLabel').textContent = editingEntryId ? 'Leave Date' : 'Leave Date(s)';
 		if (open && !editingEntryId) {
 			document.getElementById('leaveForm').reset();
 			document.getElementById('addLeaveModalTitle').textContent = 'Add leave';
@@ -1692,6 +1776,12 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			document.getElementById('leaveForm').reset();
 			clearEditMode();
 		}
+		if (!open || !editingEntryId) {
+			setCoverRows([]);
+			setPickedDates([]);
+		}
+		if (open) updateLeaveTypeOptions();
+		updateCoverSection();
 	}
 
 	function onLeaveManageUserChange() {
@@ -1783,17 +1873,47 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	let subjectCareerTimelineCache = null;
 	/** Custom leave year periods + day counts set by employee or admin. */
 	let subjectLeaveEntitlementsCache = null;
+	/**
+	 * Add leave: offer only the leave types the chosen date's leave year has days for
+	 * (today's year until a date is picked). When editing, the entry's own type stays.
+	 */
+	function updateLeaveTypeOptions() {
+		const sel = document.getElementById('leaveType');
+		const date = getPickedDates()[0] || fmtIsoLocal(new Date());
+		const ent = getEntitlementForDate(date);
+		const keep = editingEntryId ? sel.value : null;
+		const offer = {
+			annual: ent.annual > 0 || keep === 'annual',
+			casual: ent.casualDays > 0 || keep === 'casual',
+			study: ent.studyDays > 0 || keep === 'study'
+		};
+		[['annual', 'leaveTypeAnnualOpt'], ['casual', 'leaveTypeCasualOpt'], ['study', 'leaveTypeStudyOpt']].forEach(([type, id]) => {
+			const opt = document.getElementById(id);
+			opt.hidden = opt.disabled = !offer[type];
+		});
+		if (!offer[sel.value]) {
+			const first = ['casual', 'annual', 'study'].find(t => offer[t]);
+			if (first) sel.value = first;
+		}
+	}
 
 	function buildLeaveYearPeriodsFromEntitlements(raw) {
 		const list = parseLeaveEntitlements(raw);
 		if (!list.length) return null;
-		return list.map((e, i) => ({
-			leaveYearNum: i + 1,
-			from: e.from,
-			to: e.to,
-			annual: e.annual,
-			casualDays: e.casual
-		}));
+		return list.map((e, i) => {
+			const carriedIn = i > 0 ? list[i - 1].carry_annual : 0;
+			return {
+				leaveYearNum: i + 1,
+				from: e.from,
+				to: e.to,
+				annual: Math.max(0, e.annual + carriedIn - e.carry_annual), // usable this year
+				annualTotal: e.annual + carriedIn,
+				carriedIn: carriedIn,
+				carriedOut: e.carry_annual,
+				casualDays: e.casual,
+				studyDays: e.study
+			};
+		});
 	}
 
 	function addYearsToDate(d, years) {
@@ -1937,18 +2057,28 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	function getLeaveYearNumber(leaveYearNum) {
 		return parseInt(leaveYearNum, 10);
 	}
+	function entitlementFromPeriod(p) {
+		return {
+			annual: Number(p.annual),
+			annualTotal: p.annualTotal != null ? Number(p.annualTotal) : Number(p.annual),
+			carriedIn: Number(p.carriedIn) || 0,
+			carriedOut: Number(p.carriedOut) || 0,
+			casualDays: Number(p.casualDays),
+			studyDays: Number(p.studyDays) || 0
+		};
+	}
 	function getEntitlement(leaveYearNum) {
 		const p = getLeaveYearPeriods().find(x => x.leaveYearNum === parseInt(leaveYearNum, 10));
 		if (p && p.annual != null && p.casualDays != null) {
-			return { annual: Number(p.annual), casualDays: Number(p.casualDays) };
+			return entitlementFromPeriod(p);
 		}
 		return getDefaultPolicyEntitlement(leaveYearNum);
 	}
 	function getEntitlementForDate(dateStr) {
 		const p = findLeavePeriodForDate(dateStr);
-		if (!p) return { annual: 0, casualDays: 6 };
+		if (!p) return { annual: 0, casualDays: 6, studyDays: 0 };
 		if (p.annual != null && p.casualDays != null) {
-			return { annual: Number(p.annual), casualDays: Number(p.casualDays) };
+			return entitlementFromPeriod(p);
 		}
 		return getEntitlement(p.leaveYearNum);
 	}
@@ -1967,49 +2097,77 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		return fmtDayAmount(u);
 	}
 
-	// ── Supabase API ───────────────────────────────────────────────
-	async function sbFetch(path, options = {}) {
-		const res = await fetch(SUPABASE_URL + path, {
+	// ── Server API (server.js → MySQL) ─────────────────────────────
+	async function apiFetch(path, options = {}) {
+		const res = await fetch(API_BASE + path, {
 			...options,
 			headers: {
-				'apikey': SUPABASE_KEY,
-				'Authorization': 'Bearer ' + SUPABASE_KEY,
 				'Content-Type': 'application/json',
-				'Prefer': 'return=representation',
 				...(options.headers || {})
 			}
 		});
 		const text = await res.text();
-		const data = text ? JSON.parse(text) : [];
-		if (!res.ok) throw new Error((data && data.message) || 'Supabase error ' + res.status);
+		let data = null;
+		try { data = text ? JSON.parse(text) : null; } catch { /* non-JSON error page */ }
+		if (!res.ok) throw new Error((data && data.message) || 'Server error ' + res.status);
 		return data;
 	}
 
-	async function fetchEntriesForDate(leaveDate) {
-		const period = findLeavePeriodForDate(leaveDate);
-		if (!period) return [];
-		return await fetchEntriesByRange(period.from, period.to);
-	}
 	async function fetchEntriesByRange(fromDate, toDate) {
 		const userId = getLeaveSubjectUserId();
 		if (!userId) return [];
-		return await sbFetch(
-			'/rest/v1/leave_entries?user_id=eq.' + encodeURIComponent(userId) +
-			'&date=gte.' + fromDate + '&date=lte.' + toDate + '&order=date.desc',
-			{ method: 'GET' }
-		);
+		const qs = new URLSearchParams({ user_id: userId, from: fromDate, to: toDate });
+		return await apiFetch('/entries?' + qs, { method: 'GET' });
 	}
 
 	async function insertEntry(entry) {
-		return await sbFetch('/rest/v1/leave_entries', { method: 'POST', body: JSON.stringify(entry) });
+		return await apiFetch('/entries', { method: 'POST', body: JSON.stringify(entry) });
+	}
+
+	async function insertEntries(entries) {
+		return await apiFetch('/entries/batch', { method: 'POST', body: JSON.stringify(entries) });
+	}
+
+	// ── Leave Date(s) picker (flatpickr, multiple days) ────────────
+	let leaveDatePicker = null;
+
+	function getLeaveDatePicker() {
+		if (!leaveDatePicker && window.flatpickr) {
+			leaveDatePicker = flatpickr('#leaveDate', {
+				mode: 'multiple',
+				dateFormat: 'Y-m-d',
+				conjunction: ', ',
+				onChange: function(selected, _str, fp) {
+					// Editing changes one entry, so keep only the day just clicked.
+					if (editingEntryId && selected.length > 1) fp.setDate(selected[selected.length - 1], false);
+					updateLeaveTypeOptions();
+				}
+			});
+		}
+		return leaveDatePicker;
+	}
+
+	/** Picked leave days as sorted ISO dates. Falls back to typed text if the picker didn't load. */
+	function getPickedDates() {
+		const fp = getLeaveDatePicker();
+		const list = fp
+			? fp.selectedDates.map(fmtIsoLocal)
+			: document.getElementById('leaveDate').value.split(',').map(x => x.trim()).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x));
+		return Array.from(new Set(list)).sort();
+	}
+
+	function setPickedDates(list) {
+		const fp = getLeaveDatePicker();
+		if (fp) fp.setDate(list, false);
+		else document.getElementById('leaveDate').value = list.join(', ');
 	}
 
 	async function deleteEntry(id) {
-		return await sbFetch('/rest/v1/leave_entries?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
+		return await apiFetch('/entries/' + encodeURIComponent(id), { method: 'DELETE' });
 	}
 
 	async function updateEntry(id, patch) {
-		return await sbFetch('/rest/v1/leave_entries?id=eq.' + encodeURIComponent(id), {
+		return await apiFetch('/entries/' + encodeURIComponent(id), {
 			method: 'PATCH',
 			body: JSON.stringify(patch)
 		});
@@ -2021,24 +2179,37 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const ent = summaryPeriod && fromDate === summaryPeriod.from && toDate === summaryPeriod.to
 			? getEntitlement(summaryPeriod.leaveYearNum)
 			: getEntitlementForDate(fromDate);
-		let annualUsed = 0, casualUsedDays = 0;
-		(entries || []).forEach(e => {
-			if (e.full_or_half === 'covered') return;
-			if (e.type === 'annual') annualUsed += (e.full_or_half === 'full' ? 1 : 0.5);
-			else if (e.type === 'casual') casualUsedDays += (e.full_or_half === 'full' ? 1 : 0.5);
-		});
+		const { annualUsed, casualUsedDays, studyUsedDays } = sumUsageFromEntries(entries);
 		const rangeYmd = fromDate.replace(/-/g, '/') + ' - ' + toDate.replace(/-/g, '/');
 		document.getElementById('periodRange').textContent = rangeYmd;
 		const prd = document.getElementById('periodRangeDisplay');
 		if (prd) prd.textContent = rangeYmd;
 		const yl = document.getElementById('yearLabel');
 		if (yl) yl.textContent = rangeYmd;
-		document.getElementById('annualEntitle').textContent = fmtDayAmount(ent.annual);
+		const annualTotal = ent.annualTotal != null ? ent.annualTotal : ent.annual;
+		document.getElementById('annualEntitle').textContent = fmtDayAmount(annualTotal);
+		const carryNotes = [];
+		if (ent.carriedIn) carryNotes.push('<span style="color:#0a5f0a;">Carried from prev. year: ' + fmtDayAmount(ent.carriedIn) + ' days ➕</span>');
+		if (ent.carriedOut) carryNotes.push('<span style="color:#0a5f0a;">Carried to next year: ' + fmtDayAmount(ent.carriedOut) + ' days ➡️</span>');
+		const carryInfo = document.getElementById('annualCarryInfo');
+		carryInfo.innerHTML = carryNotes.join(' · ');
+		carryInfo.style.display = carryNotes.length ? '' : 'none';
 		document.getElementById('annualUsed').textContent = fmtDayAmount(annualUsed);
 		document.getElementById('annualRemain').textContent = fmtDayAmount(Math.max(0, ent.annual - annualUsed));
 		document.getElementById('casualEntitle').textContent = fmtDayAmount(ent.casualDays);
 		document.getElementById('casualUsed').textContent = fmtDayAmount(casualUsedDays);
 		document.getElementById('casualRemain').textContent = fmtDayAmount(Math.max(0, ent.casualDays - casualUsedDays));
+		document.getElementById('studyEntitle').textContent = fmtDayAmount(ent.studyDays);
+		document.getElementById('studyUsed').textContent = fmtDayAmount(studyUsedDays);
+		document.getElementById('studyRemain').textContent = fmtDayAmount(Math.max(0, ent.studyDays - studyUsedDays));
+		// Show only the leave types this year has days for (or that were already taken).
+		const shown = [
+			['annualBalanceBox', annualTotal > 0 || annualUsed > 0],
+			['casualBalanceBox', ent.casualDays > 0 || casualUsedDays > 0],
+			['studyBalanceBox', ent.studyDays > 0 || studyUsedDays > 0]
+		];
+		shown.forEach(([id, show]) => { document.getElementById(id).style.display = show ? '' : 'none'; });
+		document.getElementById('noLeaveAllocatedMsg').style.display = shown.some(x => x[1]) ? 'none' : '';
 	}
 
 	// ── Edit mode ──────────────────────────────────────────────────
@@ -2053,14 +2224,15 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	}
 
 	function sumUsageFromEntries(entries, excludeId) {
-		let annualUsed = 0, casualUsedDays = 0;
+		let annualUsed = 0, casualUsedDays = 0, studyUsedDays = 0;
 		(entries || []).forEach(e => {
 			if (excludeId && e.id === excludeId) return;
 			if (e.full_or_half === 'covered') return;
 			if (e.type === 'annual') annualUsed += (e.full_or_half === 'full' ? 1 : 0.5);
 			else if (e.type === 'casual') casualUsedDays += (e.full_or_half === 'full' ? 1 : 0.5);
+			else if (e.type === 'study') studyUsedDays += (e.full_or_half === 'full' ? 1 : 0.5);
 		});
-		return { annualUsed, casualUsedDays };
+		return { annualUsed, casualUsedDays, studyUsedDays };
 	}
 
 	// ── Render list ────────────────────────────────────────────────
@@ -2077,31 +2249,44 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			return String(b.id || '').localeCompare(String(a.id || ''));
 		});
 		tbody.innerHTML = sorted.map(e => {
-			const typeLabel = e.type === 'annual' ? 'Annual' : 'Casual';
+			const typeLabel = e.type === 'annual' ? 'Annual' : e.type === 'study' ? 'Study' : 'Casual';
 			const fullHalf = e.full_or_half === 'full' ? 'Full' : e.full_or_half === 'half' ? 'Half' : 'Covered';
 			const dayAmt = entryLeaveDaysDisplay(e);
 			const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-			return '<tr data-id="' + esc(e.id) + '"' +
+			const note = String(e.extra_note || '').trim();
+			const covers = e.full_or_half === 'covered' ? normalizeCovers(e.cover_details) : [];
+			const extras = [];
+			if (covers.length) extras.push('<strong>Covered by:</strong> ' +
+				covers.map(c => '<span class="cover-chip">' + esc(fmtCover(c)) + '</span>').join(''));
+			if (note) extras.push('<strong>Note:</strong> ' + esc(note));
+			return '<tr data-id="' + esc(e.id) + '"' + (extras.length ? ' class="has-extra"' : '') +
 				' data-type="' + esc(e.type) + '"' +
 				' data-date="' + esc(e.date) + '"' +
 				' data-full-or-half="' + esc(e.full_or_half) + '"' +
-				' data-notes="' + esc(e.notes || '') + '">' +
+				' data-notes="' + esc(e.notes || '') + '"' +
+				' data-extra-note="' + esc(note) + '"' +
+				' data-covers="' + esc(JSON.stringify(covers)) + '">' +
 				'<td>' + e.date + '</td>' +
 				'<td>' + typeLabel + '</td>' +
 				'<td>' + fullHalf + '</td>' +
 				'<td>' + dayAmt + '</td>' +
 				'<td style="max-width:220px;word-break:break-word;">' + esc(e.notes || '—') + '</td>' +
 				'<td><button type="button" class="btn-edit edit-btn">Edit</button>' +
-				'<button type="button" class="btn-danger delete-btn">Delete</button></td></tr>';
+				'<button type="button" class="btn-danger delete-btn">Delete</button></td></tr>' +
+				extras.map((html, i) => '<tr class="entry-extra-row' + (i < extras.length - 1 ? ' has-extra' : '') + '">' +
+					'<td colspan="6">' + html + '</td></tr>').join('');
 		}).join('');
 		tbody.querySelectorAll('.edit-btn').forEach(btn => {
 			btn.onclick = () => {
 				const tr = btn.closest('tr');
 				editingEntryId = tr.getAttribute('data-id');
 				document.getElementById('leaveType').value = tr.getAttribute('data-type');
-				document.getElementById('leaveDate').value = tr.getAttribute('data-date');
+				setPickedDates([tr.getAttribute('data-date')]);
 				document.getElementById('fullOrHalf').value = tr.getAttribute('data-full-or-half');
 				document.getElementById('notes').value = tr.getAttribute('data-notes') || '';
+				let covers = [];
+				try { covers = JSON.parse(tr.getAttribute('data-covers') || '[]'); } catch { /* keep empty */ }
+				setCoverRows(covers);
 				document.getElementById('addBtn').textContent = 'Update leave';
 				document.getElementById('addLeaveModalTitle').textContent = 'Edit leave';
 				document.getElementById('cancelEditBtn').textContent = 'Cancel edit';
@@ -2226,45 +2411,75 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		if (!subjectId) { showToast('Choose whose leave you are managing.', true); return; }
 
 		const type = document.getElementById('leaveType').value;
-		const leaveDate = document.getElementById('leaveDate').value;
+		let dates = getPickedDates();
+		if (!dates.length) { showToast('Pick at least one leave date.', true); return; }
+		const leaveDate = dates[0];
 		const fullOrHalf = document.getElementById('fullOrHalf').value;
 		const notes = document.getElementById('notes').value.trim();
+		const covers = fullOrHalf === 'covered' ? collectCoverRows() : [];
+		if (covers === null) return;
 		const statusMsg = document.getElementById('statusMsg');
 		const addBtn = document.getElementById('addBtn');
 		const isEdit = !!editingEntryId;
 
-		const leaveYearNum = getLeaveYearNumForDate(leaveDate);
-		if (leaveYearNum == null) {
+		// Adding several days saves one entry per day; an edit changes one entry.
+		if (isEdit) dates = [leaveDate];
+		const isMulti = dates.length > 1;
+		if (dates.length > 60) {
+			showToast('Please add at most 60 days at a time.', true);
+			return;
+		}
+		if (dates.some(d => getLeaveYearNumForDate(d) == null)) {
 			showToast('Leave date must fall within a leave year (on or after joining / first career role).', true);
 			return;
 		}
 
-		// Check balance (when editing, exclude this row from usage totals)
-		const ent = getEntitlement(leaveYearNum);
-		let usedAnnual = 0, usedCasualDays = 0;
+		// Check balance per leave year (when editing, exclude this row from usage totals)
+		const groups = new Map();
+		dates.forEach(d => {
+			const p = findLeavePeriodForDate(d);
+			if (!groups.has(p.from)) groups.set(p.from, { period: p, dates: [] });
+			groups.get(p.from).dates.push(d);
+		});
+		const skipped = [];
 		try {
-			const existing = await fetchEntriesForDate(leaveDate);
-			const excl = isEdit ? editingEntryId : null;
-			const sums = sumUsageFromEntries(existing, excl);
-			usedAnnual = sums.annualUsed;
-			usedCasualDays = sums.casualUsedDays;
+			for (const g of groups.values()) {
+				const existing = await fetchEntriesByRange(g.period.from, g.period.to);
+				if (isMulti) {
+					// Don't double-book a day that already has leave logged.
+					const taken = new Set(existing.map(e => e.date));
+					g.dates = g.dates.filter(d => taken.has(d) ? (skipped.push(d), false) : true);
+				}
+				g.sums = sumUsageFromEntries(existing, isEdit ? editingEntryId : null);
+			}
 		} catch(err) {
 			showToast('Could not verify balance: ' + err.message, true);
 			return;
 		}
-
-		if (type === 'annual' && fullOrHalf !== 'covered') {
-			const adding = fullOrHalf === 'full' ? 1 : 0.5;
-			if (usedAnnual + adding > ent.annual) {
-				showToast('Annual leave: only ' + Math.max(0, ent.annual - usedAnnual) + ' days remaining.', true);
-				return;
-			}
+		dates = dates.filter(d => !skipped.includes(d));
+		if (!dates.length) {
+			showToast('Leave is already logged for every day in that range.', true);
+			return;
 		}
-		if (type === 'casual' && fullOrHalf !== 'covered') {
-			const addDays = fullOrHalf === 'full' ? 1 : 0.5;
-			if (usedCasualDays + addDays > ent.casualDays + 1e-9) {
-				showToast('Casual leave: only ' + fmtDayAmount(Math.max(0, ent.casualDays - usedCasualDays)) + ' days remaining.', true);
-				return;
+
+		if (fullOrHalf !== 'covered') {
+			const unit = fullOrHalf === 'full' ? 1 : 0.5;
+			for (const g of groups.values()) {
+				const adding = unit * g.dates.length;
+				const ent = getEntitlement(g.period.leaveYearNum);
+				const yearNote = groups.size > 1 ? ' in leave year ' + g.period.from + ' – ' + g.period.to : '';
+				if (type === 'annual' && g.sums.annualUsed + adding > ent.annual) {
+					showToast('Annual leave: only ' + Math.max(0, ent.annual - g.sums.annualUsed) + ' days remaining' + yearNote + '.', true);
+					return;
+				}
+				if (type === 'casual' && g.sums.casualUsedDays + adding > ent.casualDays + 1e-9) {
+					showToast('Casual leave: only ' + fmtDayAmount(Math.max(0, ent.casualDays - g.sums.casualUsedDays)) + ' days remaining' + yearNote + '.', true);
+					return;
+				}
+				if (type === 'study' && g.sums.studyUsedDays + adding > ent.studyDays + 1e-9) {
+					showToast('Study leave: only ' + fmtDayAmount(Math.max(0, ent.studyDays - g.sums.studyUsedDays)) + ' days remaining' + yearNote + '.', true);
+					return;
+				}
 			}
 		}
 
@@ -2279,6 +2494,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 					date: leaveDate,
 					full_or_half: fullOrHalf,
 					notes: notes,
+					cover_details: covers,
 					join_date: fmtIsoLocal(getLeaveSubjectJoinDate())
 				});
 				document.getElementById('leaveForm').reset();
@@ -2287,21 +2503,26 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				statusMsg.style.color = '#0a5f0a';
 				showToast('Leave entry updated ✓');
 			} else {
-				await insertEntry({
-					id: 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2,7),
+				const joinDate = fmtIsoLocal(getLeaveSubjectJoinDate());
+				const entries = dates.map((d, i) => ({
+					id: 'id_' + Date.now() + '_' + i + Math.random().toString(36).slice(2,7),
 					user_id: subjectId,
 					type: type,
-					date: leaveDate,
+					date: d,
 					full_or_half: fullOrHalf,
 					notes: notes,
-					join_date: fmtIsoLocal(getLeaveSubjectJoinDate())
-				});
+					cover_details: covers,
+					join_date: joinDate
+				}));
+				if (entries.length === 1) await insertEntry(entries[0]);
+				else await insertEntries(entries);
 				document.getElementById('leaveForm').reset();
 				statusMsg.textContent = 'Saved ✓';
 				statusMsg.style.color = '#0a5f0a';
-				showToast('Leave entry saved ✓');
+				showToast((entries.length === 1 ? 'Leave entry saved ✓' : entries.length + ' leave entries saved ✓') +
+					(skipped.length ? ' (skipped ' + skipped.length + ' day(s) already logged)' : ''));
 			}
-			ensurePeriodCoversDate(leaveDate);
+			ensurePeriodCoversDate(dates[dates.length - 1]);
 			await refreshTable();
 			setTimeout(() => openAddLeaveModal(false), isEdit ? 400 : 600);
 		} catch(err) {
@@ -2590,6 +2811,9 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		});
 
 		document.getElementById('leaveManageUserSelect').addEventListener('change', onLeaveManageUserChange);
+		getLeaveDatePicker();
+		document.getElementById('fullOrHalf').addEventListener('change', updateCoverSection);
+		document.getElementById('addCoverRowBtn').onclick = () => addCoverRow({});
 
 		document.getElementById('addLeaveModal').addEventListener('click', function(ev) {
 			if (ev.target === this) openAddLeaveModal(false);
