@@ -170,8 +170,9 @@
 		.cal-large .cal-day.me-leave { background: #fde4e8 !important; }
 		.cal-large .cal-day.me-cover { background: #dcf5e3 !important; }
 		.cal-large .cal-day.me-leave.me-cover { background: linear-gradient(to bottom, #fde4e8 50%, #dcf5e3 50%) !important; }
-		.cal-me-tag { display: block; font-size: 0.78rem; font-weight: 700; line-height: 1.25; margin-top: 2px; }
-		.cal-me-tag small { display: block; font-weight: 500; font-size: 0.72rem; opacity: 0.9; }
+		.cal-me-body { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4rem; text-align: center; }
+		.cal-me-tag { display: block; font-size: 0.85rem; font-weight: 700; line-height: 1.3; }
+		.cal-me-tag small { display: block; font-weight: 600; font-size: 0.78rem; margin-top: 1px; }
 		.cal-me-tag.leave { color: #b4234a; }
 		.cal-me-tag.cover { color: #1b7a3d; }
 		.cal-legend i.me-leave { background: #fde4e8; outline: 1px solid #b4234a; }
@@ -2718,11 +2719,14 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	}
 	/** Large calendar in Me mode: "Full day leave" / "Half day leave", and "Cover for <leave day>" with how it was covered. */
 	function calMeLargeCellHtml(day, people, covers) {
-		const fmtLeaveDay = iso => { const d = parseYmdLocal(iso); return d ? CAL_DOW[(d.getDay() + 6) % 7] + ' ' + calShortDate(iso) : iso; };
-		return '<span class="cal-num">' + day + '</span>' +
-			people.map(e => '<span class="cal-me-tag leave">' + (calIsHalfDay(e) ? 'Half day leave' : 'Full day leave') + '</span>').join('') +
+		// "Dec 04"
+		const fmtLeaveDay = iso => { const d = parseYmdLocal(iso); return d ? MONTHS[d.getMonth()].slice(0, 3) + ' ' + String(d.getDate()).padStart(2, '0') : iso; };
+		const coverHow = c => c.kind === 'time' ? (c.from || '?') + '–' + (c.to || '?') : c.kind === 'half' ? 'Half Day' : 'Full Day';
+		const tags =
+			people.map(e => '<span class="cal-me-tag leave">Leave<small>• ' + (calIsHalfDay(e) ? 'Half Day' : 'Full Day') + '</small></span>').join('') +
 			(covers || []).map(x => '<span class="cal-me-tag cover">Cover for ' + escHtml(fmtLeaveDay(x.entry.date)) +
-				'<small>' + escHtml(calCoverLabel(x.cover)) + '</small></span>').join('');
+				'<small>• ' + escHtml(coverHow(x.cover)) + '</small></span>').join('');
+		return '<span class="cal-num">' + day + '</span>' + (tags ? '<span class="cal-me-body">' + tags + '</span>' : '');
 	}
 	/** Colour key for the given user ids. */
 	function calLegendHtml(userIds, coverColor) {
