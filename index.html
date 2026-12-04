@@ -2972,9 +2972,9 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		Object.keys(calState.byDate).forEach(d => {
 			if (!keep(d)) return;
 			calState.byDate[d].forEach(e => {
+				// Full / half day include covered leave (by its length); Covered counts the covered ones too.
+				if (calIsHalfDay(e)) n.half++; else n.full++;
 				if (e.full_or_half === 'covered') n.covered++;
-				else if (e.full_or_half === 'half') n.half++;
-				else n.full++;
 			});
 		});
 		return n;
