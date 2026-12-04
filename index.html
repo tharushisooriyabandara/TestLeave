@@ -126,6 +126,38 @@
 		.cal-day.has { color: #fff; font-weight: 700; text-shadow: 0 0 2px rgba(0,0,0,0.6); }
 		.cal-day.today { box-shadow: inset 0 0 0 2px #0a5f0a; }
 		.cal-day.selected { outline: 2px solid #111; outline-offset: 1px; z-index: 1; }
+		.cal-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.65rem; }
+		.cal-head .sidebar-label { margin: 0; }
+		.cal-expand-btn { background: #fff; border: 1px solid var(--border); border-radius: 4px; color: var(--primary); cursor: pointer; padding: 0.2rem; line-height: 0; }
+		.cal-expand-btn:hover { background: var(--primary-light); }
+		.cal-expand-btn svg { width: 18px; height: 18px; }
+		.cal-large-card { max-width: 1100px !important; padding: 1rem 1.25rem 1.25rem; }
+		.cal-large-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+		.cal-large-top h3 { margin: 0; }
+		.sidebar-cal.cal-large { margin-top: 0; padding-top: 0; border-top: none; }
+		.cal-large .cal-head { display: none; }
+		.cal-large .cal-title { font-size: 1.2rem; }
+		.cal-large .cal-nav { justify-content: center; gap: 0.75rem; }
+		.cal-large .cal-grid { gap: 3px; background: #e3e8ee; border: 1px solid #e3e8ee; border-radius: 6px; overflow: hidden; }
+		.cal-large .cal-dow { background: var(--primary-light); color: var(--primary); font-size: 0.8rem; padding: 0.35rem 0; }
+		.cal-large .cal-day { aspect-ratio: auto; min-height: 96px; border-radius: 0; border: none; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 2px; padding: 0.3rem; text-align: left; }
+		.cal-large .cal-day:hover { background: #f3f7fb; }
+		.cal-large .cal-day.weekend { background: #fafafa; }
+		.cal-large .cal-day.other { background: #f4f5f7; }
+		.cal-large .cal-day.today { box-shadow: inset 0 0 0 2px #0a5f0a; }
+		.cal-large .cal-day.selected { outline: 3px solid #111; outline-offset: -3px; }
+		.cal-num { font-size: 0.85rem; font-weight: 700; color: var(--text); margin-bottom: 1px; }
+		.cal-chip { font-size: 0.75rem; line-height: 1.3; color: #fff; border-radius: 3px; padding: 1px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+		.cal-more { font-size: 0.72rem; color: var(--primary); font-weight: 700; }
+		.cal-large .cal-year { grid-template-columns: repeat(4, 1fr); gap: 0.6rem; }
+		.cal-large .cal-mini { padding: 0.75rem 0.4rem; }
+		.cal-large .cal-mini strong { font-size: 1rem; }
+		.cal-large .cal-mini span { font-size: 0.8rem; }
+		.cal-large .cal-mini-dots i { width: 10px; height: 10px; }
+		.cal-large .cal-legend { font-size: 0.85rem; gap: 0.35rem 1rem; }
+		.cal-large .cal-details h4 { font-size: 1rem; }
+		.cal-large .cal-person { font-size: 0.92rem; }
+		@media (max-width: 700px) { .cal-large .cal-day { min-height: 64px; } .cal-chip { font-size: 0.62rem; padding: 0 3px; } .cal-large .cal-year { grid-template-columns: repeat(3, 1fr); } }
 		.cal-me-toggle { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; font-weight: 600; color: var(--primary); margin: -0.3rem 0 0.55rem 0; cursor: pointer; }
 		.cal-me-toggle input { width: auto; margin: 0; cursor: pointer; }
 		.cal-me-toggle .sub { font-weight: 400; font-size: 0.75rem; }
@@ -418,7 +450,12 @@
 		<button type="button" class="btn-ghost" id="sidebarManageCareerBtn" style="margin-left:0;width:100%;">Edit this person’s career</button>
 	</p>
 	<div class="sidebar-cal" id="leaveCalendarCard">
-		<p class="sidebar-label">Leave calendar</p>
+		<div class="cal-head">
+			<p class="sidebar-label">Leave calendar</p>
+			<button type="button" class="cal-expand-btn" id="calExpandBtn" title="Open large calendar" aria-label="Open large calendar">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+			</button>
+		</div>
 		<label class="cal-me-toggle"><input type="checkbox" id="calMeMode" checked> Me mode <span class="sub">(only my leave)</span></label>
 		<div class="cal-nav">
 			<button type="button" class="btn-ghost" id="calPrevBtn" aria-label="Previous">‹</button>
@@ -530,6 +567,16 @@
 </div><!-- .app-main -->
 </div><!-- .app-shell -->
 </div><!-- #mainApp -->
+
+<div id="calLargeModal" class="modal-overlay" aria-hidden="true">
+	<div class="modal-card modal-wide cal-large-card" role="dialog" aria-modal="true" aria-labelledby="calLargeTitle">
+		<div class="cal-large-top">
+			<h3 id="calLargeTitle">Leave calendar</h3>
+			<button type="button" class="btn-ghost" id="calLargeCloseBtn" style="margin-left:0;">Close</button>
+		</div>
+		<div id="calLargeHost"></div>
+	</div>
+</div>
 
 <div class="toast" id="toast"></div>
 
@@ -1269,6 +1316,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		calState.loadedYear = null;
 		calState.allByDate = {};
 		calState.byDate = {};
+		openCalLarge(false);
 		calState.meMode = true;
 		const calMe = document.getElementById('calMeMode');
 		if (calMe) calMe.checked = true;
@@ -2545,7 +2593,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	// ── Team leave calendar ────────────────────────────────────────
 	const CAL_COLORS = ['#1f77b4','#e6194b','#2e9e44','#f58231','#911eb4','#0fa3b1','#d6339b','#9a6324','#3f51b5','#808000','#800000','#00897b','#e6a800','#5d6d7e','#6d4c41','#ad1457'];
 	const CAL_DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-	const calState = { view: 'month', year: new Date().getFullYear(), month: new Date().getMonth(), selected: null, loadedYear: null, allByDate: {}, byDate: {}, names: {}, colorIndex: {}, meMode: true };
+	const calState = { view: 'month', year: new Date().getFullYear(), month: new Date().getMonth(), selected: null, loadedYear: null, allByDate: {}, byDate: {}, names: {}, colorIndex: {}, meMode: true, large: false };
 
 	/** Me mode shows only the signed-in user's leave; otherwise everyone's. */
 	function calApplyFilter() {
@@ -2582,6 +2630,14 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const w = 100 / people.length;
 		return 'linear-gradient(to right, ' + people.map((e, i) =>
 			calColorFor(e.user_id) + ' ' + (i * w).toFixed(2) + '% ' + ((i + 1) * w).toFixed(2) + '%').join(', ') + ')';
+	}
+	/** Large calendar day: the date, then one coloured name tag per person (up to 4). */
+	function calLargeCellHtml(day, people) {
+		const max = 4;
+		return '<span class="cal-num">' + day + '</span>' +
+			people.slice(0, max).map(e => '<span class="cal-chip" style="background:' + calColorFor(e.user_id) + '">' +
+				escHtml(calNameFor(e.user_id)) + '</span>').join('') +
+			(people.length > max ? '<span class="cal-more">+' + (people.length - max) + ' more</span>' : '');
 	}
 	/** Colour key for the given user ids. */
 	function calLegendHtml(userIds) {
@@ -2662,15 +2718,15 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			people.forEach(e => { monthUsers[e.user_id] = true; });
 			const cls = ['cal-day'];
 			if (dow === 0 || dow === 6) cls.push('weekend');
-			if (people.length) cls.push('has');
+			if (people.length && !calState.large) cls.push('has');
 			if (iso === todayIso) cls.push('today');
 			if (iso === sel) cls.push('selected');
 			const names = people.map(e => calNameFor(e.user_id)).join(', ');
 			html += '<button type="button" class="' + cls.join(' ') + '" data-date="' + iso + '"' +
-				(people.length ? ' style="background:' + calStripes(people) + '"' : '') +
+				(people.length && !calState.large ? ' style="background:' + calStripes(people) + '"' : '') +
 				' title="' + escHtml(people.length ? names : 'No leave') + '"' +
 				' aria-label="' + escHtml(calFmtDate(iso) + ': ' + (people.length ? people.length + ' on leave' : 'no leave')) + '">' +
-				d + '</button>';
+				(calState.large ? calLargeCellHtml(d, people) : d) + '</button>';
 		}
 		html += '</div>' + calLegendHtml(Object.keys(monthUsers));
 		const body = document.getElementById('calBody');
@@ -2772,7 +2828,36 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		loadCalendarData(false);
 	}
 
+	let calSidebarAnchor = null;
+	function openCalLarge(open) {
+		const modal = document.getElementById('calLargeModal');
+		const card = document.getElementById('leaveCalendarCard');
+		if (!modal || !card || calState.large === !!open) return;
+		if (open) {
+			calSidebarAnchor = document.createComment('calendar');
+			card.parentNode.insertBefore(calSidebarAnchor, card);
+			document.getElementById('calLargeHost').appendChild(card);
+		} else if (calSidebarAnchor) {
+			calSidebarAnchor.parentNode.insertBefore(card, calSidebarAnchor);
+			calSidebarAnchor.remove();
+			calSidebarAnchor = null;
+		}
+		calState.large = !!open;
+		card.classList.toggle('cal-large', !!open);
+		modal.classList.toggle('open', !!open);
+		modal.setAttribute('aria-hidden', open ? 'false' : 'true');
+		document.body.style.overflow = open ? 'hidden' : '';
+		renderCalendar();
+		(open ? document.getElementById('calLargeCloseBtn') : document.getElementById('calExpandBtn')).focus();
+	}
+
 	function initCalendarControls() {
+		document.getElementById('calExpandBtn').onclick = () => openCalLarge(true);
+		document.getElementById('calLargeCloseBtn').onclick = () => openCalLarge(false);
+		document.getElementById('calLargeModal').addEventListener('click', function(ev) {
+			if (ev.target === this) openCalLarge(false);
+		});
+		document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && calState.large) openCalLarge(false); });
 		document.getElementById('calPrevBtn').onclick = () => calShift(-1);
 		document.getElementById('calNextBtn').onclick = () => calShift(1);
 		document.getElementById('calTodayBtn').onclick = () => {
