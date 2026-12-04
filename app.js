@@ -84,12 +84,14 @@ app.delete('/api/profiles/:id', async (req, res) => {
 
 // ── Leave entries ───────────────────────────────────────────────
 app.get('/api/entries', async (req, res) => {
+	// Without user_id, returns every user's entries in the range (team leave calendar).
 	const { user_id, from, to } = req.query;
-	if (!user_id || !from || !to) throw badRequest('user_id, from and to are required');
+	if (!from || !to) throw badRequest('from and to are required');
+	const params = user_id ? [user_id, from, to] : [from, to];
 	const [rows] = await pool.query(
 		'SELECT id, user_id, type, `date`, full_or_half, notes, join_date, extra_note, cover_details FROM leave_entries ' +
-		'WHERE user_id = ? AND `date` BETWEEN ? AND ? ORDER BY `date` DESC',
-		[user_id, from, to]);
+		'WHERE ' + (user_id ? 'user_id = ? AND ' : '') + '`date` BETWEEN ? AND ? ORDER BY `date` DESC',
+		params);
 	rows.forEach(r => { r.cover_details = parseJsonColumn(r.cover_details); });
 	res.json(rows);
 });

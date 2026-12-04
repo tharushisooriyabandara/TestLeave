@@ -2553,7 +2553,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	}
 	function calEntryDays(e) { return e.full_or_half === 'covered' ? 0 : (e.full_or_half === 'full' ? 1 : 0.5); }
 	function calEntryLabel(e) {
-		const type = e.type === 'annual' ? 'Annual' : e.type === 'casual' ? 'Casual' : String(e.type || 'Leave');
+		const type = e.type === 'annual' ? 'Annual' : e.type === 'casual' ? 'Casual' : e.type === 'study' ? 'Study' : String(e.type || 'Leave');
 		const part = e.full_or_half === 'full' ? 'Full day' : e.full_or_half === 'half' ? 'Half day' : 'Covered';
 		return type + ' · ' + part;
 	}
@@ -2571,9 +2571,9 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		if (calState.loadedYear !== y && body) body.innerHTML = '<p class="sub">Loading calendar…</p>';
 		try {
 			const [profiles, entries] = await Promise.all([
-				sbFetch('/rest/v1/leave_profiles?select=id,name', { method: 'GET' }),
-				sbFetch('/rest/v1/leave_entries?select=id,user_id,date,type,full_or_half,notes' +
-					'&date=gte.' + y + '-01-01&date=lte.' + y + '-12-31&order=date.asc', { method: 'GET' })
+				fetchAllProfiles(),
+				// No user_id: the API returns every user's entries in the range.
+				apiFetch('/entries?' + new URLSearchParams({ from: y + '-01-01', to: y + '-12-31' }), { method: 'GET' })
 			]);
 			if (calState.year !== y) return; // user navigated away while loading
 			const names = {};
