@@ -463,7 +463,7 @@
 				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
 			</button>
 		</div>
-		<label class="cal-me-toggle"><input type="checkbox" id="calMeMode" checked> Me mode <span class="sub">(only my leave)</span></label>
+		<label class="cal-me-toggle"><input type="checkbox" id="calMeMode" checked> Me mode <span class="sub" id="calMeModeHint">(only my leave)</span></label>
 		<div class="cal-nav">
 			<button type="button" class="btn-ghost" id="calPrevBtn" aria-label="Previous">‹</button>
 			<button type="button" class="cal-title" id="calTitleBtn" title="Show everyone on leave this month">—</button>
@@ -1855,6 +1855,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const jd = opt && opt.getAttribute('data-join-date');
 		if (joinInp && jd && jd.length >= 10) joinInp.value = jd.slice(0, 10);
 		if (sel && sel.value === getUserId()) setJoinDate(joinInp.value);
+		calApplyFilter();
+		renderCalendar();
 		refreshCareerSidebar().then(() => {
 			initRangeInputs(getDefaultSummaryLeavePeriod());
 			updateLeaveEntriesHeading();
@@ -2604,8 +2606,18 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	const calState = { view: 'month', year: new Date().getFullYear(), month: new Date().getMonth(), selected: null, loadedYear: null, allByDate: {}, byDate: {}, names: {}, colorIndex: {}, meMode: true, large: false };
 
 	/** Me mode shows only the signed-in user's leave; otherwise everyone's. */
+	/** Whose leave Me mode shows: the signed-in user, or the person an admin picked under "Leave records for". */
+	function calMeUserId() { return getLeaveSubjectUserId(); }
+	function calViewingOther() { return calMeUserId() !== getUserId(); }
+	function calMeName() { return calNameFor(calMeUserId()); }
+	function calUpdateMeModeHint() {
+		const el = document.getElementById('calMeModeHint');
+		if (el) el.textContent = calViewingOther() ? '(only ' + calMeName() + '’s leave)' : '(only my leave)';
+	}
+
 	function calApplyFilter() {
-		const me = getUserId();
+		calUpdateMeModeHint();
+		const me = calMeUserId();
 		if (!calState.meMode) { calState.byDate = calState.allByDate; return; }
 		const out = {};
 		Object.keys(calState.allByDate).forEach(d => {
@@ -2809,12 +2821,13 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const box = document.getElementById('calDetails');
 		const s = calState.selected;
 		if (!s || (s.kind === 'month' && calState.view !== 'month')) { box.style.display = 'none'; box.innerHTML = ''; return; }
-		const who = calState.meMode ? 'My leave' : 'On leave';
+		const who = !calState.meMode ? 'On leave' : calViewingOther() ? escHtml(calMeName()) + '’s leave' : 'My leave';
+		const noneWho = calViewingOther() ? escHtml(calMeName()) + ' has' : 'You have';
 		box.style.display = 'block';
 		if (s.kind === 'day') {
 			const list = calState.byDate[s.date] || [];
 			let html = '<h4>' + who + ' — ' + escHtml(calFmtDate(s.date)) + '</h4>';
-			if (!list.length) html += '<p class="sub">' + (calState.meMode ? 'You have no leave this day.' : 'Nobody is on leave this day.') + '</p>';
+			if (!list.length) html += '<p class="sub">' + (calState.meMode ? noneWho + ' no leave this day.' : 'Nobody is on leave this day.') + '</p>';
 			html += list.map(e =>
 				'<div class="cal-person"><span class="cal-dot" style="background:' + calColorFor(e.user_id) + '"></span><div>' +
 				'<div class="who">' + escHtml(calNameFor(e.user_id)) + '</div>' +
@@ -2835,7 +2848,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		});
 		const ids = Object.keys(perUser).sort((a, b) => calNameFor(a).localeCompare(calNameFor(b), undefined, { sensitivity: 'base' }));
 		let html = '<h4>' + who + ' in ' + MONTHS[m] + ' ' + y + '</h4>';
-		if (!ids.length) html += '<p class="sub">' + (calState.meMode ? 'You have no leave this month.' : 'Nobody has leave recorded this month.') + '</p>';
+		if (!ids.length) html += '<p class="sub">' + (calState.meMode ? noneWho + ' no leave this month.' : 'Nobody has leave recorded this month.') + '</p>';
 		html += ids.map(id => {
 			const u = perUser[id];
 			const dates = u.entries.map(e => {
