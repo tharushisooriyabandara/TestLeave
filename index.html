@@ -42,6 +42,13 @@
 		th, td { padding: 0.5rem 0.75rem; text-align: left; border-bottom: 1px solid #eee; }
 		tr.has-extra > td { border-bottom: none; }
 		tr.entry-extra-row > td { padding-top: 0; font-size: 0.875rem; color: #555; white-space: pre-wrap; word-break: break-word; }
+		.list-pager { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.75rem; font-size: 0.88rem; }
+		.list-pager .pages { display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; }
+		.list-pager button { min-width: 2rem; padding: 0.3rem 0.6rem; border: 1px solid var(--border); border-radius: 4px; background: #fff; color: var(--primary); font-weight: 600; cursor: pointer; }
+		.list-pager button:hover:not(:disabled) { background: var(--primary-light); }
+		.list-pager button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+		.list-pager button:disabled { opacity: 0.45; cursor: default; }
+		.list-pager .gap { color: #888; padding: 0 0.15rem; }
 		.cover-chip { display: inline-block; margin: 0.15rem 0.35rem 0.15rem 0; padding: 0.1rem 0.55rem; border: 1px solid var(--border); border-radius: 999px; background: var(--primary-light); color: var(--text); white-space: nowrap; }
 		.cover-chip:first-of-type { margin-left: 0.35rem; }
 		.cover-row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.4rem; }
@@ -573,6 +580,7 @@
 					<tr><td colspan="6" class="sub">Sign in with your PIN to load records.</td></tr>
 				</tbody>
 			</table>
+			<div id="leaveListPager" class="list-pager" style="display:none;"></div>
 		</div>
 	</section>
 
@@ -1335,6 +1343,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		if (pinInp) pinInp.value = '';
 		const tbody = document.getElementById('leaveListBody');
 		if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="sub">Sign in with your PIN to load records.</td></tr>';
+		listState.key = '';
+		renderListPager(0);
 		calState.loadedKey = null;
 		calState.leaveYearNum = null;
 		calState.allByDate = {};
@@ -2310,10 +2320,47 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	}
 
 	// ── Render list ────────────────────────────────────────────────
+	const LIST_PAGE_SIZE = 10;
+	const listState = { entries: [], page: 1, key: '' };
+
+	/** Page controls under the leave table: "Showing 11–20 of 34", Prev, page numbers, Next. */
+	function renderListPager(total) {
+		const box = document.getElementById('leaveListPager');
+		if (!box) return;
+		const pages = Math.ceil(total / LIST_PAGE_SIZE);
+		if (pages <= 1) { box.style.display = 'none'; box.innerHTML = ''; return; }
+		const cur = listState.page;
+		const first = (cur - 1) * LIST_PAGE_SIZE + 1;
+		const last = Math.min(total, cur * LIST_PAGE_SIZE);
+		// Page numbers: first, last, and two either side of the current one, with … for gaps.
+		const nums = [];
+		for (let p = 1; p <= pages; p++) {
+			if (p === 1 || p === pages || Math.abs(p - cur) <= 2) nums.push(p);
+			else if (nums[nums.length - 1] !== '…') nums.push('…');
+		}
+		box.innerHTML = '<span class="sub">Showing ' + first + '–' + last + ' of ' + total + '</span>' +
+			'<span class="pages">' +
+			'<button type="button" data-page="' + (cur - 1) + '"' + (cur === 1 ? ' disabled' : '') + ' aria-label="Previous page">‹ Prev</button>' +
+			nums.map(p => p === '…' ? '<span class="gap">…</span>'
+				: '<button type="button" data-page="' + p + '"' + (p === cur ? ' class="active" aria-current="page"' : '') + '>' + p + '</button>').join('') +
+			'<button type="button" data-page="' + (cur + 1) + '"' + (cur === pages ? ' disabled' : '') + ' aria-label="Next page">Next ›</button>' +
+			'</span>';
+		box.style.display = 'flex';
+		box.querySelectorAll('button[data-page]').forEach(btn => {
+			btn.onclick = () => {
+				listState.page = Number(btn.getAttribute('data-page'));
+				renderList(listState.entries);
+				document.getElementById('leaveList').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+			};
+		});
+	}
+
 	function renderList(entries) {
 		const tbody = document.getElementById('leaveListBody');
+		listState.entries = entries || [];
 		if (!entries || entries.length === 0) {
 			tbody.innerHTML = '<tr><td colspan="6" class="sub">No leave recorded for this period.</td></tr>';
+			renderListPager(0);
 			return;
 		}
 		// Newest leave date first (ISO yyyy-mm-dd compares correctly as strings)
@@ -2322,7 +2369,11 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			if (byDate !== 0) return byDate;
 			return String(b.id || '').localeCompare(String(a.id || ''));
 		});
-		tbody.innerHTML = sorted.map(e => {
+		const pageCount = Math.ceil(sorted.length / LIST_PAGE_SIZE);
+		listState.page = Math.min(Math.max(1, listState.page), pageCount);
+		const pageItems = sorted.slice((listState.page - 1) * LIST_PAGE_SIZE, listState.page * LIST_PAGE_SIZE);
+		renderListPager(sorted.length);
+		tbody.innerHTML = pageItems.map(e => {
 			const typeLabel = e.type === 'annual' ? 'Annual' : e.type === 'study' ? 'Study' : 'Casual';
 			const fullHalf = e.full_or_half === 'full' ? 'Full' : e.full_or_half === 'half' ? 'Half' : 'Covered';
 			const dayAmt = entryLeaveDaysDisplay(e);
@@ -2402,6 +2453,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('loadingMsg').textContent = 'Loading…';
 		try {
 			const entries = await fetchEntriesByRange(fromDate, toDate);
+			const listKey = getLeaveSubjectUserId() + '|' + fromDate + '|' + toDate;
+			if (listState.key !== listKey) { listState.key = listKey; listState.page = 1; }
 			renderList(entries);
 			renderBalance(fromDate, toDate, entries);
 			updateLeaveEntriesHeading();
