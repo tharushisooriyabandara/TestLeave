@@ -2627,7 +2627,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	/** Days away from work, as the calendar shows it (covered leave counts by its length). */
 	function calEntryDays(e) { return calIsHalfDay(e) ? 0.5 : 1; }
 	function calEntryLabel(e) {
-		return calIsHalfDay(e) ? 'Half day' : 'Full day';
+		return (calIsHalfDay(e) ? 'Half day' : 'Full day') + ' · ' + calEntryDays(e);
 	}
 	/**
 	 * The calendar shows only half or full day, never covering details.
@@ -2660,7 +2660,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const max = 4;
 		return '<span class="cal-num">' + day + '</span>' +
 			people.slice(0, max).map(e => '<span class="cal-chip" style="background:' + calColorFor(e.user_id) + '">' +
-				escHtml(calNameFor(e.user_id)) + '</span>').join('') +
+				escHtml(calNameFor(e.user_id)) + ' · ' + calEntryDays(e) + '</span>').join('') +
 			(people.length > max ? '<span class="cal-more">+' + (people.length - max) + ' more</span>' : '');
 	}
 	/** Colour key for the given user ids. */
@@ -2745,7 +2745,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			if (people.length && !calState.large) cls.push('has');
 			if (iso === todayIso) cls.push('today');
 			if (iso === sel) cls.push('selected');
-			const names = people.map(e => calNameFor(e.user_id)).join(', ');
+			const names = people.map(e => calNameFor(e.user_id) + ' (' + calEntryDays(e) + ')').join(', ');
 			html += '<button type="button" class="' + cls.join(' ') + '" data-date="' + iso + '"' +
 				(people.length && !calState.large ? ' style="background:' + calStripes(people) + '"' : '') +
 				' title="' + escHtml(people.length ? names : 'No leave') + '"' +
@@ -2830,7 +2830,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			const u = perUser[id];
 			const dates = u.entries.map(e => {
 				const d = parseYmdLocal(e.date);
-				const tag = calIsHalfDay(e) ? ' (½)' : '';
+				const tag = ' (' + calEntryDays(e) + ')';
 				return d.getDate() + ' ' + MONTHS[m].slice(0, 3) + tag;
 			});
 			return '<div class="cal-person"><span class="cal-dot" style="background:' + calColorFor(id) + '"></span><div>' +
