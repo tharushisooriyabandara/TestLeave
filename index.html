@@ -105,9 +105,9 @@
 		.modal-card h3 { margin: 0 0 1rem 0; color: var(--primary); }
 		.modal-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1rem; }
 		/* ── Team leave calendar (sidebar) ── */
-		.profile-sidebar { max-height: calc(100vh - 2rem); overflow-y: auto; }
-		@media (max-width: 900px) { .profile-sidebar { position: static; max-height: none; } .sidebar-cal { max-width: 420px; } }
-		.sidebar-cal { margin-top: 1.1rem; padding-top: 0.9rem; border-top: 1px solid #eee; }
+		.side-col { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+		.side-col .profile-sidebar { position: static; }
+		@media (max-width: 900px) { .sidebar-cal { max-width: 420px; } }
 		.cal-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; margin-bottom: 0.4rem; }
 		.cal-nav .btn-ghost { margin-left: 0; padding: 0.15rem 0.55rem; font-size: 1rem; line-height: 1.3; }
 		.cal-title { flex: 1; background: none; border: none; font-size: 0.95rem; font-weight: 700; color: var(--primary); cursor: pointer; padding: 0.2rem 0.3rem; border-radius: 4px; text-align: center; }
@@ -134,7 +134,6 @@
 		.cal-large-card { max-width: 1100px !important; padding: 1rem 1.25rem 1.25rem; }
 		.cal-large-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
 		.cal-large-top h3 { margin: 0; }
-		.sidebar-cal.cal-large { margin-top: 0; padding-top: 0; border-top: none; }
 		.cal-large .cal-head { display: none; }
 		.cal-large .cal-title { font-size: 1.2rem; }
 		.cal-large .cal-nav { justify-content: center; gap: 0.75rem; }
@@ -440,7 +439,8 @@
 </header>
 
 <div class="app-shell">
-<aside id="profileSidebar" class="profile-sidebar" aria-label="Profile, career timeline and team leave calendar">
+<div class="side-col">
+<aside id="profileSidebar" class="profile-sidebar" aria-label="Profile and career timeline">
 	<p class="sidebar-label">Profile</p>
 	<h3 id="sidebarProfileName">—</h3>
 	<div id="sidebarViewingBanner" class="sidebar-viewing-banner" style="display:none;"></div>
@@ -449,6 +449,9 @@
 	<p id="sidebarCareerEditLink" class="sub" style="display:none;margin-top:0.75rem;">
 		<button type="button" class="btn-ghost" id="sidebarManageCareerBtn" style="margin-left:0;width:100%;">Edit this person’s career</button>
 	</p>
+</aside>
+
+<section id="calSideCard" class="profile-sidebar" aria-label="Leave calendar">
 	<div class="sidebar-cal" id="leaveCalendarCard">
 		<div class="cal-head">
 			<p class="sidebar-label">Leave calendar</p>
@@ -473,7 +476,8 @@
 		<p class="sub" id="calHint" style="font-size:0.75rem;margin:0.4rem 0 0 0;">Click a day to see who is on leave. Click the month name for the whole month.</p>
 		<div id="calDetails" class="cal-details" aria-live="polite" style="display:none;"></div>
 	</div>
-</aside>
+</section>
+</div><!-- .side-col -->
 
 <div class="app-main">
 <div class="container">
@@ -2844,6 +2848,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		}
 		calState.large = !!open;
 		card.classList.toggle('cal-large', !!open);
+		document.getElementById('calSideCard').style.display = open ? 'none' : '';
 		modal.classList.toggle('open', !!open);
 		modal.setAttribute('aria-hidden', open ? 'false' : 'true');
 		document.body.style.overflow = open ? 'hidden' : '';
