@@ -2836,9 +2836,14 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				(meLarge ? calMeLargeCellHtml(d, people, covers) : calState.large ? calLargeCellHtml(d, people, covers) : d) + '</button>';
 			if (covers.length) monthCoverColor = coverColor;
 		}
+		const meColor = calColorFor(calMeUserId());
 		html += '</div>' + (calState.large && calState.meMode
 			? '<div class="cal-legend"><span><i class="me-leave"></i>Leave day</span><span><i class="me-cover"></i>Covering day</span></div>'
-			: calLegendHtml(Object.keys(monthUsers), monthCoverColor));
+			: calState.meMode
+				// Me mode: say what the shades mean (dark = leave, light = covering) rather than whose they are.
+				? '<div class="cal-legend"><span><i style="background:' + meColor + '"></i>Leave day</span>' +
+					'<span><i style="background:' + calTint(meColor) + ';outline:1px dashed ' + meColor + '"></i>Covering day</span></div>'
+				: calLegendHtml(Object.keys(monthUsers), monthCoverColor));
 		const body = document.getElementById('calBody');
 		body.innerHTML = html;
 		body.querySelectorAll('button.cal-day').forEach(btn => {
