@@ -17,8 +17,6 @@
 		.profile-sidebar { background: white; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); padding: 1.15rem 1.1rem; position: sticky; top: 1rem; z-index: 2; }
 		.profile-sidebar h3 { margin: 0 0 0.2rem 0; color: var(--primary); font-size: 1.05rem; line-height: 1.3; }
 		.profile-sidebar .sidebar-label { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #888; margin: 0 0 0.65rem 0; }
-		.sidebar-viewing-banner { background: var(--primary-light); border-radius: 6px; padding: 0.55rem 0.65rem; font-size: 0.84rem; margin-bottom: 0.85rem; color: var(--primary); line-height: 1.35; }
-		.sidebar-viewing-banner strong { display: block; font-size: 0.95rem; }
 		.career-timeline { margin: 0; padding: 0; list-style: none; }
 		.career-timeline li { position: relative; padding: 0 0 1.15rem 1.4rem; border-left: 2px solid var(--primary-light); margin-left: 0.35rem; }
 		.career-timeline li:last-child { border-left-color: transparent; padding-bottom: 0; }
@@ -460,7 +458,6 @@
 <aside id="profileSidebar" class="profile-sidebar" aria-label="Profile and career timeline">
 	<p class="sidebar-label">Profile</p>
 	<h3 id="sidebarProfileName">—</h3>
-	<div id="sidebarViewingBanner" class="sidebar-viewing-banner" style="display:none;"></div>
 	<p class="sidebar-label" style="margin-top:0.85rem;">Career timeline</p>
 	<ul id="careerTimeline" class="career-timeline" aria-live="polite"></ul>
 	<p id="sidebarCareerEditLink" class="sub" style="display:none;margin-top:0.75rem;">
@@ -549,7 +546,6 @@
 				<label for="leaveManageUserSelect">Leave records for</label>
 				<select id="leaveManageUserSelect"></select>
 			</div>
-			<p id="leaveManageUserHint" class="sub" style="display:none;margin:-0.35rem 0 0.75rem 0;">As admin, choose whose leave you are viewing or adding. Join date and balances apply to this person.</p>
 			<p class="sub" style="margin-top:0;"><span id="loadingMsg"></span></p>
 			<table id="leaveList">
 				<thead>
@@ -720,9 +716,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const badge = document.getElementById('adminBadge');
 		if (badge) badge.style.display = adm ? 'inline' : 'none';
 		const leaveRow = document.getElementById('leaveManageUserRow');
-		const leaveHint = document.getElementById('leaveManageUserHint');
 		if (leaveRow) leaveRow.style.display = adm ? 'block' : 'none';
-		if (leaveHint) leaveHint.style.display = adm ? 'block' : 'none';
 	}
 
 	function getLeaveSubjectDisplayName() {
@@ -851,13 +845,11 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 
 	async function refreshCareerSidebar() {
 		const nameEl = document.getElementById('sidebarProfileName');
-		const banner = document.getElementById('sidebarViewingBanner');
 		const subjectId = getLeaveSubjectUserId();
 		const signedInId = getUserId();
 		if (!subjectId || !signedInId) {
 			if (nameEl) nameEl.textContent = '—';
 			renderCareerTimelineList(null, null);
-			if (banner) banner.style.display = 'none';
 			return;
 		}
 		try {
@@ -868,15 +860,6 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			subjectCareerTimelineCache = profile ? profile.career_timeline : null;
 			subjectLeaveEntitlementsCache = profile ? profile.leave_entitlements : null;
 			updateLeaveTypeOptions();
-			if (banner) {
-				if (isAdmin() && subjectId !== signedInId) {
-					banner.style.display = 'block';
-					banner.innerHTML = 'Admin view<strong>' + escHtml(displayName) + '</strong>Leave and career for this person. Use <strong>Manage users</strong> in the top bar for full admin actions.';
-				} else {
-					banner.style.display = 'none';
-					banner.textContent = '';
-				}
-			}
 			const careerLink = document.getElementById('sidebarCareerEditLink');
 			if (careerLink) {
 				careerLink.style.display = (isAdmin() && subjectId !== signedInId) ? 'block' : 'none';
@@ -1750,15 +1733,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	function updateLeaveEntriesHeading() {
 		const el = document.getElementById('leaveEntriesHeading');
 		if (!el) return;
-		const sid = getUserId();
-		const subj = getLeaveSubjectUserId();
-		if (isAdmin() && subj && sid && subj !== sid) {
-			const sel = document.getElementById('leaveManageUserSelect');
-			const opt = sel && sel.selectedOptions[0];
-			el.textContent = 'Leave summary — ' + (opt ? opt.textContent : subj);
-		} else {
-			el.textContent = 'My leave summary';
-		}
+		// Admins viewing someone see exactly that person's page, so the heading never changes.
+		el.textContent = 'My leave summary';
 	}
 
 	// ── Covered leave: days worked to cover it ─────────────────────
