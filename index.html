@@ -179,6 +179,23 @@
 		.cal-legend i.me-cover { background: #dcf5e3; outline: 1px solid #1b7a3d; }
 		.cal-chip.cal-chip-cover { border: 1px dashed currentColor; }
 		.cal-dot.cover { box-sizing: border-box; border: 1px dashed; }
+		/* Year view in Me mode: full / half / covered leave counts */
+		.cal-mini.me { background: #fff; }
+		.cal-mini.me.has { background: #fff7f8; border-color: #f3c4cf; }
+		.cal-mini-counts { display: flex; flex-direction: column; gap: 1px; margin-top: 0.2rem; font-size: 0.66rem; line-height: 1.3; }
+		.cal-mini-counts div { display: flex; justify-content: space-between; gap: 0.3rem; padding: 0 0.2rem; color: #555; }
+		.cal-mini-counts b { font-weight: 800; }
+		.cal-mini-counts .full b { color: #b4234a; }
+		.cal-mini-counts .half b { color: #c2410c; }
+		.cal-mini-counts .covered b { color: #1b7a3d; }
+		.cal-mini-counts .zero b { color: #bbb; }
+		.cal-year-totals { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.55rem; font-size: 0.75rem; }
+		.cal-year-totals span { border-radius: 999px; padding: 0.15rem 0.55rem; font-weight: 600; }
+		.cal-year-totals .full { background: #fde4e8; color: #b4234a; }
+		.cal-year-totals .half { background: #ffedd5; color: #c2410c; }
+		.cal-year-totals .covered { background: #dcf5e3; color: #1b7a3d; }
+		.cal-large .cal-mini-counts { font-size: 0.82rem; max-width: 9rem; margin: 0.35rem auto 0; width: 100%; }
+		.cal-large .cal-year-totals { font-size: 0.9rem; }
 		.cal-mini-dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px; margin-top: 0.2rem; min-height: 7px; }
 		.cal-mini-dots i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 		.cal-year { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; }
@@ -2858,11 +2875,44 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		});
 	}
 
+	/** Me mode counts for dates starting with prefix: full-day, half-day and covered leave entries. */
+	function calMeCounts(prefix) {
+		const n = { full: 0, half: 0, covered: 0 };
+		Object.keys(calState.byDate).forEach(d => {
+			if (!d.startsWith(prefix)) return;
+			calState.byDate[d].forEach(e => {
+				if (e.full_or_half === 'covered') n.covered++;
+				else if (e.full_or_half === 'half') n.half++;
+				else n.full++;
+			});
+		});
+		return n;
+	}
+	function calMeCountRows(n) {
+		const row = (cls, label, v) => '<div class="' + cls + (v ? '' : ' zero') + '"><span>' + label + '</span><b>' + v + '</b></div>';
+		return '<div class="cal-mini-counts">' + row('full', 'Full day', n.full) + row('half', 'Half day', n.half) + row('covered', 'Covered', n.covered) + '</div>';
+	}
+
 	function renderCalendarYear() {
 		const y = calState.year;
-		let html = '<div class="cal-year">';
+		let html = '';
+		if (calState.meMode) {
+			const t = calMeCounts(y + '-');
+			html += '<div class="cal-year-totals" title="Leave in ' + y + '">' +
+				'<span class="full">Full day: ' + t.full + '</span><span class="half">Half day: ' + t.half + '</span>' +
+				'<span class="covered">Covered: ' + t.covered + '</span></div>';
+		}
+		html += '<div class="cal-year">';
 		for (let m = 0; m < 12; m++) {
 			const prefix = y + '-' + String(m + 1).padStart(2, '0') + '-';
+			if (calState.meMode) {
+				const c = calMeCounts(prefix);
+				const any = c.full + c.half + c.covered;
+				html += '<button type="button" class="cal-mini me' + (any ? ' has' : '') + '" data-month="' + m + '"' +
+					' title="' + escHtml(MONTHS[m] + ': ' + c.full + ' full day, ' + c.half + ' half day, ' + c.covered + ' covered') + '">' +
+					'<strong>' + MONTHS[m].slice(0, 3) + '</strong>' + calMeCountRows(c) + '</button>';
+				continue;
+			}
 			const users = {};
 			Object.keys(calState.byDate).forEach(d => {
 				if (d.startsWith(prefix)) calState.byDate[d].forEach(e => { users[e.user_id] = true; });
@@ -2877,7 +2927,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		html += '</div>';
 		const yearUsers = {};
 		Object.keys(calState.byDate).filter(d => d.startsWith(y + '-')).forEach(d => calState.byDate[d].forEach(e => { yearUsers[e.user_id] = true; }));
-		html += calLegendHtml(Object.keys(yearUsers)).replace('No leave this month.', 'No leave this year.');
+		if (!calState.meMode) html += calLegendHtml(Object.keys(yearUsers)).replace('No leave this month.', 'No leave this year.');
 		const body = document.getElementById('calBody');
 		body.innerHTML = html;
 		body.querySelectorAll('.cal-mini').forEach(btn => {
