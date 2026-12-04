@@ -466,7 +466,7 @@
 				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
 			</button>
 		</div>
-		<label class="cal-me-toggle"><input type="checkbox" id="calMeMode" checked> Me mode <span class="sub" id="calMeModeHint">(only my leave)</span></label>
+		<label class="cal-me-toggle"><input type="checkbox" id="calMeMode" checked> Me mode <span class="sub" id="calMeModeHint"></span></label>
 		<div class="cal-nav">
 			<button type="button" class="btn-ghost" id="calPrevBtn" aria-label="Previous">‹</button>
 			<button type="button" class="cal-title" id="calTitleBtn" title="Show everyone on leave this month">—</button>
@@ -2615,7 +2615,10 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	function calMeName() { return calNameFor(calMeUserId()); }
 	function calUpdateMeModeHint() {
 		const el = document.getElementById('calMeModeHint');
-		if (el) el.textContent = calViewingOther() ? '(only ' + calMeName() + '’s leave)' : '(only my leave)';
+		if (!el) return;
+		// Name of whose leave Me mode shows; before names load, fall back to the signed-in profile name.
+		const name = calState.names[calMeUserId()] || (calViewingOther() ? '' : getProfileName());
+		el.textContent = name ? '(' + name + ')' : '';
 	}
 
 	function calApplyFilter() {
