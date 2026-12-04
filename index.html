@@ -168,6 +168,16 @@
 		.cal-legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
 		.cal-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
 		.cal-day.cover { font-weight: 700; }
+		/* Large calendar in Me mode: whole day coloured — pink = leave, green = covering day */
+		.cal-large .cal-day.me-leave { background: #fde4e8 !important; }
+		.cal-large .cal-day.me-cover { background: #dcf5e3 !important; }
+		.cal-large .cal-day.me-leave.me-cover { background: linear-gradient(to bottom, #fde4e8 50%, #dcf5e3 50%) !important; }
+		.cal-me-tag { display: block; font-size: 0.78rem; font-weight: 700; line-height: 1.25; margin-top: 2px; }
+		.cal-me-tag small { display: block; font-weight: 500; font-size: 0.72rem; opacity: 0.9; }
+		.cal-me-tag.leave { color: #b4234a; }
+		.cal-me-tag.cover { color: #1b7a3d; }
+		.cal-legend i.me-leave { background: #fde4e8; outline: 1px solid #b4234a; }
+		.cal-legend i.me-cover { background: #dcf5e3; outline: 1px solid #1b7a3d; }
 		.cal-chip.cal-chip-cover { border: 1px dashed currentColor; }
 		.cal-dot.cover { box-sizing: border-box; border: 1px dashed; }
 		.cal-mini-dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px; margin-top: 0.2rem; min-height: 7px; }
@@ -2730,6 +2740,14 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				'<span class="cal-chip-name">' + escHtml(calNameFor(e.user_id)) + '</span>' + calAmtHtml(e, true) + '</span>').join('') +
 			(people.length > max ? '<span class="cal-more">+' + (people.length - max) + ' more</span>' : '');
 	}
+	/** Large calendar in Me mode: "Full day leave" / "Half day leave", and "Cover for <leave day>" with how it was covered. */
+	function calMeLargeCellHtml(day, people, covers) {
+		const fmtLeaveDay = iso => { const d = parseYmdLocal(iso); return d ? CAL_DOW[(d.getDay() + 6) % 7] + ' ' + calShortDate(iso) : iso; };
+		return '<span class="cal-num">' + day + '</span>' +
+			people.map(e => '<span class="cal-me-tag leave">' + (calIsHalfDay(e) ? 'Half day leave' : 'Full day leave') + '</span>').join('') +
+			(covers || []).map(x => '<span class="cal-me-tag cover">Cover for ' + escHtml(fmtLeaveDay(x.entry.date)) +
+				'<small>' + escHtml(calCoverLabel(x.cover)) + '</small></span>').join('');
+	}
 	/** Colour key for the given user ids. */
 	function calLegendHtml(userIds, coverColor) {
 		const coverKey = coverColor
@@ -2828,17 +2846,23 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			const names = people.map(e => calNameFor(e.user_id) + ' (' + calEntryDays(e) + ')')
 				.concat(covers.map(x => 'Covering day (' + calCoverLabel(x.cover) + ') for leave on ' + calShortDate(x.entry.date)))
 				.join(', ');
+			const meLarge = calState.large && calState.meMode;
+			if (meLarge && people.length) cls.push('me-leave');
+			if (meLarge && covers.length) cls.push('me-cover');
 			let cellStyle = '';
-			if (people.length && !calState.large) cellStyle = 'background:' + calStripes(people);
+			if (meLarge) cellStyle = '';
+			else if (people.length && !calState.large) cellStyle = 'background:' + calStripes(people);
 			else if (covers.length) cellStyle = 'background:' + calTint(coverColor) + (calState.large ? '' : ';color:' + coverColor);
 			html += '<button type="button" class="' + cls.join(' ') + '" data-date="' + iso + '"' +
 				(cellStyle ? ' style="' + cellStyle + '"' : '') +
 				' title="' + escHtml(names || 'No leave') + '"' +
 				' aria-label="' + escHtml(calFmtDate(iso) + ': ' + (people.length ? people.length + ' on leave' : 'no leave')) + '">' +
-				(calState.large ? calLargeCellHtml(d, people, covers) : d) + '</button>';
+				(meLarge ? calMeLargeCellHtml(d, people, covers) : calState.large ? calLargeCellHtml(d, people, covers) : d) + '</button>';
 			if (covers.length) monthCoverColor = coverColor;
 		}
-		html += '</div>' + calLegendHtml(Object.keys(monthUsers), monthCoverColor);
+		html += '</div>' + (calState.large && calState.meMode
+			? '<div class="cal-legend"><span><i class="me-leave"></i>Leave day</span><span><i class="me-cover"></i>Covering day</span></div>'
+			: calLegendHtml(Object.keys(monthUsers), monthCoverColor));
 		const body = document.getElementById('calBody');
 		body.innerHTML = html;
 		body.querySelectorAll('button.cal-day').forEach(btn => {
