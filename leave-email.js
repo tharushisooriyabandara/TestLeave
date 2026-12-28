@@ -157,12 +157,14 @@ async function sendLeaveEmails(pool, { onlyId, sendEmpty } = {}) {
 		: await pool.query('SELECT id, recipient_user_id, name, email, user_ids FROM leave_email_recipients');
 	const { leave, covering, profiles } = await loadDay(pool, day);
 	const results = [];
+	const reached = new Set(), reachedEmails = new Set();
 	for (const r of rows) {
 		const ids = new Set(parseJson(r.user_ids));
 		// The recipient's own leave and covering are always included, ticked or not.
 		// Recipients saved before recipient_user_id existed are matched by name.
 		const ownId = r.recipient_user_id || (profiles.find(p => p.name === r.name) || {}).id;
-		if (ownId) ids.add(ownId);
+		if (ownId) { ids.add(ownId); reached.add(ownId); }
+		reachedEmails.add(String(r.email).trim().toLowerCase());
 		const myLeave = leave.filter(x => ids.has(x.user_id));
 		const myCovering = covering.filter(x => ids.has(x.user_id));
 		if (!myLeave.length && !myCovering.length && !sendEmpty) {
@@ -175,6 +177,26 @@ async function sendLeaveEmails(pool, { onlyId, sendEmpty } = {}) {
 			results.push({ id: r.id, email: r.email, status: 'sent' });
 		} catch (err) {
 			results.push({ id: r.id, email: r.email, status: 'failed', reason: err.message });
+		}
+	}
+	// Everyone else with an email in Worksheet sync gets their own leave and covering, on days they have any.
+	if (!onlyId) {
+		let links = [];
+		try { [links] = await pool.query("SELECT user_id, email FROM worksheet_links WHERE email <> ''"); } catch { /* no worksheet links yet */ }
+		for (const l of links) {
+			const email = String(l.email).trim();
+			if (reached.has(l.user_id) || reachedEmails.has(email.toLowerCase())) continue; // already gets the email above
+			const myLeave = leave.filter(x => x.user_id === l.user_id);
+			const myCovering = covering.filter(x => x.user_id === l.user_id);
+			if (!myLeave.length && !myCovering.length) continue;
+			const profile = profiles.find(p => p.id === l.user_id) || {};
+			const mail = buildEmail({ name: profile.name, email }, day, myLeave, myCovering);
+			try {
+				await getTransporter().sendMail({ from: process.env.MAIL_FROM || process.env.SMTP_USER, to: email, ...mail });
+				results.push({ user_id: l.user_id, email, source: 'worksheet', status: 'sent' });
+			} catch (err) {
+				results.push({ user_id: l.user_id, email, source: 'worksheet', status: 'failed', reason: err.message });
+			}
 		}
 	}
 	return { date: day, results };
