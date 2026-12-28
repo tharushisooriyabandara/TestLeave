@@ -372,15 +372,17 @@ function buildQuestionEmail(name, entries, baseUrl, entitlements, reminder) {
  * morning cron only, so they arrive at the same time each day), a daily reminder lists every waiting
  * day until all are filled in; an email already sent that day counts as its reminder.
  */
+// The email typed in Worksheet sync, else the one in the person's profile.
+const LINKS_SQL = "SELECT l.user_id, COALESCE(NULLIF(l.email, ''), p.email) AS email, p.name, p.leave_entitlements FROM worksheet_links l JOIN leave_profiles p ON p.id = l.user_id";
 async function sendTypeQuestions(pool, baseUrl, onlyUserId, { reminders = false, force = false } = {}) {
 	if (!emailConfigured()) return [];
 	const today = todayIso();
 	const [links] = onlyUserId
-		? await pool.query('SELECT l.user_id, l.email, p.name, p.leave_entitlements FROM worksheet_links l JOIN leave_profiles p ON p.id = l.user_id WHERE l.user_id = ?', [onlyUserId])
-		: await pool.query('SELECT l.user_id, l.email, p.name, p.leave_entitlements FROM worksheet_links l JOIN leave_profiles p ON p.id = l.user_id');
+		? await pool.query(LINKS_SQL + ' WHERE l.user_id = ?', [onlyUserId])
+		: await pool.query(LINKS_SQL);
 	const results = [];
 	for (const link of links) {
-		if (!link.email) continue; // linked from the shared spreadsheet, email not added yet
+		if (!link.email) continue; // no email in Worksheet sync or in their profile yet
 		const [pending] = await pool.query(
 			"SELECT e.id, e.user_id, e.`date`, e.full_or_half, r.asked_on, r.reminded_on FROM leave_entries e " +
 			"LEFT JOIN leave_type_requests r ON r.entry_id = e.id WHERE e.user_id = ? AND e.type = 'pending' " +

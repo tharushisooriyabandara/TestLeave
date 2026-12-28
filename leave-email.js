@@ -83,7 +83,7 @@ const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g,
 
 /** Who is on leave and who is covering on `day`, for every employee (keyed by user id). */
 async function loadDay(pool, day) {
-	const [profiles] = await pool.query('SELECT id, name FROM leave_profiles');
+	const [profiles] = await pool.query('SELECT id, name, email FROM leave_profiles');
 	const names = Object.fromEntries(profiles.map(p => [p.id, p.name]));
 	const [onDay] = await pool.query(
 		'SELECT user_id, full_or_half, cover_details FROM leave_entries WHERE `date` = ?', [day]);
@@ -179,10 +179,13 @@ async function sendLeaveEmails(pool, { onlyId, sendEmpty } = {}) {
 			results.push({ id: r.id, email: r.email, status: 'failed', reason: err.message });
 		}
 	}
-	// Everyone else with an email in Worksheet sync gets their own leave and covering, on days they have any.
+	// Everyone else gets their own leave and covering, on days they have any: at the email typed in
+	// Worksheet sync, else the email in their profile.
 	if (!onlyId) {
-		let links = [];
-		try { [links] = await pool.query("SELECT user_id, email FROM worksheet_links WHERE email <> ''"); } catch { /* no worksheet links yet */ }
+		let wsLinks = [];
+		try { [wsLinks] = await pool.query("SELECT user_id, email FROM worksheet_links WHERE email <> ''"); } catch { /* no worksheet links yet */ }
+		const wsEmail = new Map(wsLinks.map(l => [l.user_id, l.email]));
+		const links = profiles.map(p => ({ user_id: p.id, email: wsEmail.get(p.id) || p.email })).filter(l => l.email);
 		for (const l of links) {
 			const email = String(l.email).trim();
 			if (reached.has(l.user_id) || reachedEmails.has(email.toLowerCase())) continue; // already gets the email above

@@ -85,7 +85,7 @@ Never commit `.env`: it holds the database password, and `.gitignore` already ex
 
 Admins open **Leave emails** to choose who gets an email, and whose leave each person sees. Every morning at 8:00 AM Sri Lanka time, each recipient gets that day's leave and covering details for their picked employees. On a day with nothing to report, no email is sent. **Send now** sends today's email straight away, even if it's empty, so you can test it.
 
-Employees with an email in **Worksheet sync** who aren't recipients also get the 8:00 AM email, listing only their own leave and covering, on days they have any. Someone who is already a recipient (same person or same email) gets just the one email.
+Each user can have an email address: admins set it in **Add user** or **Manage users → Edit**, and users can set their own in **Your profile**. It's optional. Employees with an email (the one typed in **Worksheet sync**, else the one in their profile) who aren't recipients also get the 8:00 AM email, listing only their own leave and covering, on days they have any. Someone who is already a recipient (same person or same email) gets just the one email.
 
 To turn on sending, add these environment variables (`.env` locally; **Project Settings → Environment Variables** on Vercel, then redeploy):
 

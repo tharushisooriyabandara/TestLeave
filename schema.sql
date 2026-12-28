@@ -10,6 +10,7 @@ USE leave_logs;
 CREATE TABLE IF NOT EXISTS leave_profiles (
 	id                 VARCHAR(64)  NOT NULL,            -- app generates 'prof_<timestamp>_<rand>'
 	name               VARCHAR(120) NOT NULL,
+	email              VARCHAR(190) NULL,                -- for leave emails; optional
 	pin                CHAR(4)      NOT NULL,            -- sign-in PIN; unique so login finds one user
 	join_date          DATE         NULL,
 	role               VARCHAR(10)  NOT NULL DEFAULT 'user',

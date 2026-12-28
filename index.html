@@ -296,6 +296,10 @@
 			<input type="text" id="newUserName" maxlength="120" placeholder="e.g. Tharushi Perera">
 		</div>
 		<div class="form-row">
+			<label for="newUserEmail">Email (optional, for leave emails)</label>
+			<input type="email" id="newUserEmail" maxlength="190" placeholder="name@delivergate.com">
+		</div>
+		<div class="form-row">
 			<label for="newUserPin">4-digit PIN</label>
 			<input type="password" id="newUserPin" class="pin-field" style="letter-spacing:0.25em;" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="••••">
 		</div>
@@ -317,10 +321,14 @@
 <div id="editProfileModal" class="modal-overlay" aria-hidden="true">
 	<div class="modal-card">
 		<h3>Your profile</h3>
-		<p class="sub" style="margin-top:-0.5rem;">Update your name and joining date. Leave PIN fields empty to keep your current PIN.</p>
+		<p class="sub" style="margin-top:-0.5rem;">Update your name, email and joining date. Leave PIN fields empty to keep your current PIN.</p>
 		<div class="form-row">
 			<label for="editProfileName">Full name</label>
 			<input type="text" id="editProfileName" maxlength="120" required>
+		</div>
+		<div class="form-row">
+			<label for="editProfileEmail">Email (for leave emails)</label>
+			<input type="email" id="editProfileEmail" maxlength="190" placeholder="name@delivergate.com">
 		</div>
 		<div class="form-row">
 			<label for="editProfileJoinDate">Join date</label>
@@ -341,6 +349,29 @@
 	</div>
 </div>
 
+<div id="adminEditUserModal" class="modal-overlay" aria-hidden="true">
+	<div class="modal-card">
+		<h3>Edit user</h3>
+		<input type="hidden" id="adminEditUserId">
+		<div class="form-row">
+			<label for="adminEditUserName">Full name</label>
+			<input type="text" id="adminEditUserName" maxlength="120">
+		</div>
+		<div class="form-row">
+			<label for="adminEditUserEmail">Email (optional, for leave emails)</label>
+			<input type="email" id="adminEditUserEmail" maxlength="190" placeholder="name@delivergate.com">
+		</div>
+		<div class="form-row">
+			<label for="adminEditUserJoinDate">Join date</label>
+			<input type="date" id="adminEditUserJoinDate">
+		</div>
+		<div class="modal-actions">
+			<button type="button" class="btn btn-primary" id="adminEditUserSaveBtn">Save changes</button>
+			<button type="button" class="btn btn-ghost" id="adminEditUserCancelBtn">Cancel</button>
+		</div>
+	</div>
+</div>
+
 <div id="adminUsersModal" class="modal-overlay" aria-hidden="true">
 	<div class="modal-card modal-wide">
 		<h3>All users</h3>
@@ -355,6 +386,7 @@
 				<thead>
 					<tr style="background:var(--primary-light);">
 						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Name</th>
+						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Email</th>
 						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Profile ID</th>
 						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Join date</th>
 						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Role</th>
@@ -468,7 +500,7 @@
 				<select id="worksheetUser"></select>
 			</div>
 			<div class="form-row">
-				<label for="worksheetEmail">Their email (for the leave type question)</label>
+				<label for="worksheetEmail">Their email (leave empty to use the email in their profile)</label>
 				<input type="email" id="worksheetEmail" maxlength="190" placeholder="name@delivergate.com">
 			</div>
 		</div>
@@ -1532,6 +1564,10 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			document.getElementById('editProfilePinNew').value = '';
 			document.getElementById('editProfilePinConfirm').value = '';
 			document.getElementById('editProfileJoinDate').value = fmtIsoLocal(getJoinDate());
+			const emailInp = document.getElementById('editProfileEmail');
+			emailInp.value = '';
+			apiFetch('/profiles/' + encodeURIComponent(getUserId()), { method: 'GET' })
+				.then(p => { if (p && !emailInp.value) emailInp.value = p.email || ''; }).catch(() => {});
 			document.getElementById('editProfileName').focus();
 		}
 	}
@@ -1554,7 +1590,12 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			showToast('Choose your join date.', true);
 			return;
 		}
-		let patch = { name: name, join_date: joinDateVal };
+		const email = document.getElementById('editProfileEmail').value.trim();
+		if (email && !isEmail(email)) {
+			showToast('Enter a valid email address, or leave it empty.', true);
+			return;
+		}
+		let patch = { name: name, email: email || null, join_date: joinDateVal };
 		if (pinNew || pin2) {
 			if (!validatePin(pinNew)) {
 				showToast('New PIN must be exactly 4 digits.', true);
@@ -1595,6 +1636,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		}
 	}
 
+	function isEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '')); }
+
 	function escHtml(s) {
 		return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 	}
@@ -1623,7 +1666,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	async function refreshAdminUsersList() {
 		const tbody = document.getElementById('adminUsersTableBody');
 		if (!tbody) return;
-		tbody.innerHTML = '<tr><td colspan="6" class="sub">Loading…</td></tr>';
+		tbody.innerHTML = '<tr><td colspan="7" class="sub">Loading…</td></tr>';
 		try {
 			const list = await fetchAllProfiles();
 			if (list.length === 0) {
@@ -1637,11 +1680,13 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				const selfMark = p.id === getUserId() ? ' <span class="sub">(you)</span>' : '';
 				return '<tr>' +
 					'<td style="padding:0.45rem;border-bottom:1px solid #eee;">' + escHtml(p.name) + selfMark + '</td>' +
+					'<td style="padding:0.45rem;border-bottom:1px solid #eee;word-break:break-all;">' + (p.email ? escHtml(p.email) : '<span class="sub">—</span>') + '</td>' +
 					'<td style="padding:0.45rem;border-bottom:1px solid #eee;font-size:0.8rem;word-break:break-all;">' + escHtml(p.id) + '</td>' +
 					'<td style="padding:0.45rem;border-bottom:1px solid #eee;">' + escHtml(jd) + '</td>' +
 					'<td style="padding:0.45rem;border-bottom:1px solid #eee;">' + escHtml(p.role || 'user') + '</td>' +
 					'<td style="padding:0.45rem;border-bottom:1px solid #eee;font-weight:600;">' + pinCell + '</td>' +
 					'<td style="padding:0.45rem;border-bottom:1px solid #eee;white-space:nowrap;">' +
+					'<button type="button" class="btn-edit admin-edit-user-btn" data-id="' + escHtml(p.id) + '">Edit</button> ' +
 					'<button type="button" class="btn-edit admin-manage-leave-years-btn" data-id="' + escHtml(p.id) + '" data-name="' + escHtml(p.name) + '">Leave years</button> ' +
 					'<button type="button" class="btn-edit admin-manage-career-btn" data-id="' + escHtml(p.id) + '" data-name="' + escHtml(p.name) + '">Career</button> ' +
 					'<button type="button" class="btn-edit admin-reset-pin-btn" data-id="' + escHtml(p.id) + '" data-name="' + escHtml(p.name) + '">Reset PIN</button> ' +
@@ -1649,6 +1694,9 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 					(p.id === getUserId() ? ' disabled title="Switch user first"' : '') + '>Remove</button>' +
 					'</td></tr>';
 			}).join('');
+			tbody.querySelectorAll('.admin-edit-user-btn').forEach(btn => {
+				btn.onclick = () => openAdminEditUserModal(true, list.find(p => p.id === btn.getAttribute('data-id')));
+			});
 			tbody.querySelectorAll('.admin-manage-leave-years-btn').forEach(btn => {
 				btn.onclick = () => {
 					const id = btn.getAttribute('data-id');
@@ -1674,6 +1722,44 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		} catch (err) {
 			tbody.innerHTML = '<tr><td colspan="6" class="sub">Could not load users: ' + escHtml(err.message) + '</td></tr>';
 			showToast('Load users failed: ' + err.message, true);
+		}
+	}
+
+	function openAdminEditUserModal(open, p) {
+		const m = document.getElementById('adminEditUserModal');
+		m.classList.toggle('open', !!open);
+		m.setAttribute('aria-hidden', open ? 'false' : 'true');
+		if (!open || !p) return;
+		document.getElementById('adminEditUserId').value = p.id;
+		document.getElementById('adminEditUserName').value = p.name || '';
+		document.getElementById('adminEditUserEmail').value = p.email || '';
+		document.getElementById('adminEditUserJoinDate').value = p.join_date ? String(p.join_date).slice(0, 10) : '';
+		document.getElementById('adminEditUserEmail').focus();
+	}
+
+	async function saveAdminEditUser() {
+		const id = document.getElementById('adminEditUserId').value;
+		const name = document.getElementById('adminEditUserName').value.trim();
+		const email = document.getElementById('adminEditUserEmail').value.trim();
+		const joinDate = document.getElementById('adminEditUserJoinDate').value;
+		if (!name) { showToast('Enter full name.', true); return; }
+		if (email && !isEmail(email)) { showToast('Enter a valid email address, or leave it empty.', true); return; }
+		const patch = { name: name, email: email || null };
+		if (joinDate && joinDate.length >= 10) patch.join_date = joinDate;
+		try {
+			await patchProfileById(id, patch);
+			if (id === getUserId()) {
+				setProfileName(name);
+				const nameEl = document.getElementById('loggedInName');
+				if (nameEl) nameEl.textContent = name;
+				if (patch.join_date) setJoinDate(patch.join_date);
+			}
+			openAdminEditUserModal(false);
+			showToast('User updated ✓');
+			await populateLeaveManageUserSelect();
+			await refreshAdminUsersList();
+		} catch (err) {
+			showToast('Could not save: ' + err.message, true);
 		}
 	}
 
@@ -1992,7 +2078,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			return;
 		}
 		tbody.innerHTML = worksheetLinks.map(l =>
-			'<tr><td><strong>' + escHtml(l.name || l.user_id) + '</strong><br>' + (l.email ? '<span class="sub">' + escHtml(l.email) + '</span>' : '<span class="ws-noemail">No email yet: click Edit to add one</span>') + '<br>' +
+			'<tr><td><strong>' + escHtml(l.name || l.user_id) + '</strong><br>' + (l.email ? '<span class="sub">' + escHtml(l.email) + '</span>' : l.profile_email ? '<span class="sub">' + escHtml(l.profile_email) + ' (from profile)</span>' : '<span class="ws-noemail">No email yet: add one to their profile in Manage users</span>') + '<br>' +
 			'<a href="' + escHtml(l.sheet_url) + '" target="_blank" rel="noopener" class="sub">Open worksheet</a></td>' +
 			'<td class="result">' + escHtml(fmtSyncTime(l.last_sync_at)) + (l.last_result ? '<br>' + escHtml(l.last_result) : '') + '</td>' +
 			'<td style="white-space:nowrap;text-align:right;">' +
@@ -2056,7 +2142,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				(r.newlyLinked.length ? ' Newly linked: ' + escHtml(r.newlyLinked.join(', ')) + '.' : '') +
 				(sent ? ' Leave details email sent to ' + sent + '.' : '')];
 			if (r.failed.length) lines.push('<span class="ws-noemail">Failed: ' + r.failed.map(f => escHtml(f.name + ' (' + f.error + ')')).join('; ') + '</span>');
-			if (r.noEmail.length) lines.push('<span class="ws-noemail">No email yet (leave is copied, but no email is sent until you add one with Edit): ' + escHtml(r.noEmail.join(', ')) + '</span>');
+			if (r.noEmail.length) lines.push('<span class="ws-noemail">No email yet (leave is copied, but no email is sent until you add one to their profile in Manage users): ' + escHtml(r.noEmail.join(', ')) + '</span>');
 			if (r.ambiguous.length) lines.push('Not linked, more than one employee matches the tab: ' + escHtml(r.ambiguous.join('; ')));
 			if (r.noTab.length) lines.push('No tab with their name: ' + escHtml(r.noTab.join(', ')));
 			if (r.unusedTabs.length) lines.push('Tabs with no matching employee: ' + escHtml(r.unusedTabs.join(', ')));
@@ -2077,7 +2163,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const email = document.getElementById('worksheetEmail').value.trim();
 		const url = document.getElementById('worksheetUrl').value.trim();
 		if (!userId) { showToast('Choose the employee.', true); return; }
-		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('Enter a valid email address.', true); return; }
+		const prof = worksheetProfiles.find(p => p.id === userId);
+		if (email ? !isEmail(email) : !(prof && prof.email)) { showToast(email ? 'Enter a valid email address.' : 'Enter their email, or add one to their profile in Manage users.', true); return; }
 		if (!/docs\.google\.com\/spreadsheets\/d\//.test(url)) { showToast('Paste the Google Sheets link of their worksheet.', true); return; }
 		const btn = document.getElementById('worksheetSaveBtn');
 		btn.disabled = true;
@@ -2180,6 +2267,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		m.setAttribute('aria-hidden', open ? 'false' : 'true');
 		if (open) {
 			document.getElementById('newUserName').value = '';
+			document.getElementById('newUserEmail').value = '';
 			document.getElementById('newUserPin').value = '';
 			document.getElementById('newUserPinConfirm').value = '';
 			const jd = document.getElementById('newUserJoinDate');
@@ -2228,13 +2316,15 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const pin = document.getElementById('newUserPin').value.trim();
 		const pin2 = document.getElementById('newUserPinConfirm').value.trim();
 		const joinDate = document.getElementById('newUserJoinDate').value;
+		const email = document.getElementById('newUserEmail').value.trim();
 		if (!name) { showToast('Enter full name.', true); return; }
+		if (email && !isEmail(email)) { showToast('Enter a valid email address, or leave it empty.', true); return; }
 		if (!validatePin(pin)) { showToast('PIN must be exactly 4 digits.', true); return; }
 		if (pin !== pin2) { showToast('PIN and confirmation do not match.', true); return; }
 		if (!joinDate || joinDate.length < 10) { showToast('Choose join date.', true); return; }
 		const id = 'prof_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
 		try {
-			await insertProfile({ id: id, name: name, pin: pin, join_date: joinDate, role: 'user' });
+			await insertProfile({ id: id, name: name, email: email || null, pin: pin, join_date: joinDate, role: 'user' });
 			openAddUserModal(false);
 			await populateLeaveManageUserSelect();
 			showToast('User profile created for ' + name + ' ✓ They can sign in with their PIN.');
@@ -3892,9 +3982,17 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('worksheetCloseBtn').onclick = () => openWorksheetModal(false);
 		document.getElementById('worksheetSaveBtn').onclick = saveWorksheetLink;
 		document.getElementById('worksheetAllBtn').onclick = syncAllWorksheets;
+		// Picking who gets the leave email fills in the email from their profile.
+		document.getElementById('leaveEmailUser').addEventListener('change', function() {
+			const p = leaveEmailProfiles.find(x => x.id === this.value);
+			const inp = document.getElementById('leaveEmailAddress');
+			if (p && p.email && !inp.value.trim()) inp.value = p.email;
+		});
 		document.getElementById('worksheetUser').onchange = function() {
 			const l = worksheetLinks.find(x => x.user_id === this.value);
-			if (l) { document.getElementById('worksheetEmail').value = l.email; document.getElementById('worksheetUrl').value = l.sheet_url; }
+			const p = worksheetProfiles.find(x => x.id === this.value);
+			document.getElementById('worksheetEmail').value = (l && l.email) || (p && p.email) || '';
+			if (l) document.getElementById('worksheetUrl').value = l.sheet_url;
 		};
 		document.getElementById('worksheetModal').addEventListener('click', function(ev) {
 			if (ev.target === this) openWorksheetModal(false);
@@ -3918,6 +4016,9 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('adminUsersCloseBtn').onclick = () => openAdminUsersModal(false);
 		document.getElementById('adminUsersRefreshBtn').onclick = () => refreshAdminUsersList();
 		document.getElementById('adminAddUserBtn').onclick = () => openAddUserModal(true);
+		document.getElementById('adminEditUserSaveBtn').onclick = saveAdminEditUser;
+		document.getElementById('adminEditUserCancelBtn').onclick = () => openAdminEditUserModal(false);
+		document.getElementById('adminEditUserModal').addEventListener('click', function(ev) { if (ev.target === this) openAdminEditUserModal(false); });
 		document.getElementById('adminUsersModal').addEventListener('click', function(ev) {
 			if (ev.target === this) openAdminUsersModal(false);
 		});

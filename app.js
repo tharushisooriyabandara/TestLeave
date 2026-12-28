@@ -10,7 +10,7 @@ const pool = mysql.createPool(dbConfig({
 }));
 
 // Columns a client may write. Anything else in a request body is ignored.
-const PROFILE_FIELDS = ['id', 'name', 'pin', 'join_date', 'role', 'career_timeline', 'leave_entitlements'];
+const PROFILE_FIELDS = ['id', 'name', 'email', 'pin', 'join_date', 'role', 'career_timeline', 'leave_entitlements'];
 const ENTRY_FIELDS = ['id', 'user_id', 'type', 'date', 'full_or_half', 'notes', 'join_date', 'extra_note', 'cover_details'];
 const JSON_FIELDS = new Set(['career_timeline', 'leave_entitlements', 'cover_details']);
 
@@ -37,6 +37,28 @@ function parseJsonColumn(v) {
 const app = express();
 app.use(express.json());
 
+// Databases made before profiles had an email get the column on first use.
+let profileEmailReady = null;
+function ensureProfileEmail() {
+	if (!profileEmailReady) {
+		profileEmailReady = (async () => {
+			const [cols] = await pool.query("SHOW COLUMNS FROM leave_profiles LIKE 'email'");
+			if (!cols.length) await pool.query('ALTER TABLE leave_profiles ADD COLUMN email VARCHAR(190) NULL AFTER name');
+		})().catch(err => { profileEmailReady = null; throw err; });
+	}
+	return profileEmailReady;
+}
+app.use('/api', async (req, res, next) => {
+	try { await ensureProfileEmail(); next(); } catch (err) { next(err); }
+});
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Profile email: trimmed, empty → NULL, rejected if it isn't an email address. */
+function cleanProfileEmail(row) {
+	if (row.email === undefined) return;
+	row.email = String(row.email || '').trim() || null;
+	if (row.email && !EMAIL_RE.test(row.email)) throw badRequest('Enter a valid email address');
+}
+
 // ── Profiles ────────────────────────────────────────────────────
 app.post('/api/login', async (req, res) => {
 	const pin = String((req.body && req.body.pin) || '').trim();
@@ -47,13 +69,13 @@ app.post('/api/login', async (req, res) => {
 
 app.get('/api/profiles', async (req, res) => {
 	const [rows] = await pool.query(
-		'SELECT id, name, join_date, role, pin FROM leave_profiles ORDER BY name');
+		'SELECT id, name, email, join_date, role, pin FROM leave_profiles ORDER BY name');
 	res.json(rows);
 });
 
 app.get('/api/profiles/:id', async (req, res) => {
 	const [rows] = await pool.query(
-		'SELECT id, name, join_date, role, career_timeline, leave_entitlements FROM leave_profiles WHERE id = ?',
+		'SELECT id, name, email, join_date, role, career_timeline, leave_entitlements FROM leave_profiles WHERE id = ?',
 		[req.params.id]);
 	const p = rows[0];
 	if (!p) return res.json(null);
@@ -65,6 +87,7 @@ app.get('/api/profiles/:id', async (req, res) => {
 app.post('/api/profiles', async (req, res) => {
 	const row = pick(req.body, PROFILE_FIELDS);
 	if (!row.id || !row.name || !row.pin) throw badRequest('id, name and pin are required');
+	cleanProfileEmail(row);
 	await pool.query('INSERT INTO leave_profiles SET ?', [row]);
 	res.status(201).json({ id: row.id });
 });
@@ -72,6 +95,7 @@ app.post('/api/profiles', async (req, res) => {
 app.patch('/api/profiles/:id', async (req, res) => {
 	const patch = pick(req.body, PROFILE_FIELDS.filter(f => f !== 'id'));
 	if (!Object.keys(patch).length) throw badRequest('Nothing to update');
+	cleanProfileEmail(patch);
 	await pool.query('UPDATE leave_profiles SET ? WHERE id = ?', [patch, req.params.id]);
 	res.json({ id: req.params.id });
 });
@@ -319,7 +343,7 @@ function baseUrl(req) {
 
 app.get('/api/worksheets', async (req, res) => {
 	const [rows] = await pool.query(
-		'SELECT l.user_id, p.name, l.email, l.sheet_url, l.last_sync_at, l.last_result FROM worksheet_links l ' +
+		'SELECT l.user_id, p.name, l.email, p.email AS profile_email, l.sheet_url, l.last_sync_at, l.last_result FROM worksheet_links l ' +
 		'LEFT JOIN leave_profiles p ON p.id = l.user_id ORDER BY p.name');
 	res.json({ configured: emailConfigured(), links: rows });
 });
@@ -327,7 +351,8 @@ app.get('/api/worksheets', async (req, res) => {
 app.put('/api/worksheets/:userId', async (req, res) => {
 	const email = String((req.body && req.body.email) || '').trim();
 	const sheetUrl = String((req.body && req.body.sheet_url) || '').trim();
-	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest('Enter a valid email address');
+	// Empty: the email in their profile is used.
+	if (email && !EMAIL_RE.test(email)) throw badRequest('Enter a valid email address');
 	worksheets.csvUrl(sheetUrl); // throws if it isn't a Google Sheets link
 	await pool.query(
 		'INSERT INTO worksheet_links (user_id, email, sheet_url) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE email = VALUES(email), sheet_url = VALUES(sheet_url)',
@@ -388,13 +413,13 @@ app.post('/api/worksheets/sync-all', async (req, res) => {
 		const used = new Set(byTab.keys());
 		report.unusedTabs = tabs.filter(t => !used.has(t.gid) && !/^template$/i.test(t.name.trim())).map(t => t.name);
 	}
-	const [links] = await pool.query('SELECT l.user_id, l.email, l.sheet_url, p.name FROM worksheet_links l LEFT JOIN leave_profiles p ON p.id = l.user_id');
+	const [links] = await pool.query('SELECT l.user_id, l.email, l.sheet_url, p.name, p.email AS profile_email FROM worksheet_links l LEFT JOIN leave_profiles p ON p.id = l.user_id');
 	const results = await syncLinks(links, cache);
 	const names = new Map(links.map(l => [l.user_id, l.name]));
 	results.forEach(r => { r.name = names.get(r.user_id) || r.user_id; });
 	const emails = await worksheets.sendTypeQuestions(pool, baseUrl(req), null, {});
 	res.json({ ...report, synced: results.filter(r => !r.error).length, failed: results.filter(r => r.error), results,
-		noEmail: links.filter(l => !l.email).map(l => l.name || l.user_id), emails });
+		noEmail: links.filter(l => !l.email && !l.profile_email).map(l => l.name || l.user_id), emails });
 });
 
 app.delete('/api/worksheets/:userId', async (req, res) => {
