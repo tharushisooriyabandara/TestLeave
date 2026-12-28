@@ -268,6 +268,26 @@
 		.cal-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; margin-top: 0.3rem; }
 		.cal-person .who { font-weight: 600; }
 		.cal-person .what { color: #555; font-size: 0.78rem; }
+		/* Admin menu: a sidebar on the left (the buttons move here from the top bar for admins) */
+		.admin-sidebar { display: none; }
+		.sb-ic { display: none; }
+		body.admin-layout .admin-sidebar { display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; width: 220px; background: var(--primary, #003366); padding: 1.1rem 0.75rem; gap: 0.2rem; z-index: 900; overflow-y: auto; box-shadow: 2px 0 8px rgba(0,0,0,0.12); }
+		body.admin-layout #mainApp { padding-left: 220px; }
+		.admin-sidebar .sb-title { color: #fff; font-weight: 700; font-size: 1.1rem; padding: 0 0.75rem; }
+		.admin-sidebar .sb-sub { color: rgba(255,255,255,0.65); font-size: 0.78rem; padding: 0 0.75rem 0.9rem; margin-bottom: 0.4rem; border-bottom: 1px solid rgba(255,255,255,0.15); }
+		.admin-sidebar .sb-items { display: flex; flex-direction: column; gap: 0.2rem; flex: 1; }
+		.admin-sidebar .sb-items button { display: flex; align-items: center; gap: 0.65rem; width: 100%; text-align: left; background: transparent; border: 0; color: #e5edf5; padding: 0.6rem 0.75rem; border-radius: 6px; font-size: 0.92rem; font-family: inherit; cursor: pointer; }
+		.admin-sidebar .sb-items button:hover, .admin-sidebar .sb-items button:focus-visible { background: rgba(255,255,255,0.13); color: #fff; outline: none; }
+		.admin-sidebar .sb-ic { display: block; width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+		.admin-sidebar #logoutBtn { margin-top: auto; border-top: 1px solid rgba(255,255,255,0.15); border-radius: 0 0 6px 6px; padding-top: 0.8rem; }
+		@media (max-width: 900px) {
+			body.admin-layout .admin-sidebar { position: static; width: auto; padding: 0.6rem; box-shadow: none; }
+			body.admin-layout #mainApp { padding-left: 0; }
+			.admin-sidebar .sb-sub { display: none; }
+			.admin-sidebar .sb-items { flex-direction: row; flex-wrap: wrap; }
+			.admin-sidebar .sb-items button { width: auto; }
+			.admin-sidebar #logoutBtn { margin-top: 0; border-top: 0; border-radius: 6px; padding-top: 0.6rem; }
+		}
 		#mainApp { display: none; }
 		#mainApp.visible { display: block; }
 	</style>
@@ -655,6 +675,11 @@
 </div>
 
 <div id="mainApp">
+<nav id="adminSidebar" class="admin-sidebar" aria-label="Admin menu">
+	<div class="sb-title">Leave Logs</div>
+	<div class="sb-sub">Admin menu</div>
+	<div class="sb-items"></div>
+</nav>
 <div class="user-bar">
 	<div class="inner">
 		<span style="font-weight:600;color:var(--primary);">Signed in:</span>
@@ -662,13 +687,13 @@
 		<span id="adminBadge" class="sub" style="display:none;font-weight:700;color:#0b5d0b;">Admin</span>
 		<span class="sub">Leave records are saved under your profile.</span>
 		<span style="flex:1;min-width:0.5rem;"></span>
-		<button type="button" class="btn-ghost" id="editProfileBtn">Reset Profile</button>
-		<button type="button" class="btn-ghost" id="manageLeaveYearsBtn" style="display:none;">Leave years</button>
-		<button type="button" class="btn-ghost" id="companyHolidaysBtn" style="display:none;">Company holidays</button>
-		<button type="button" class="btn-ghost" id="leaveEmailsBtn" style="display:none;">Leave emails</button>
-		<button type="button" class="btn-ghost" id="worksheetBtn" style="display:none;">Worksheet sync</button>
-		<button type="button" class="btn-ghost" id="adminUsersBtn" style="display:none;">Manage users</button>
-		<button type="button" class="btn-ghost" id="logoutBtn">Switch user</button>
+		<button type="button" class="btn-ghost" id="editProfileBtn"><svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Reset Profile</span></button>
+		<button type="button" class="btn-ghost" id="manageLeaveYearsBtn" style="display:none;"><svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Leave years</span></button>
+		<button type="button" class="btn-ghost" id="companyHolidaysBtn" style="display:none;"><svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg><span>Company holidays</span></button>
+		<button type="button" class="btn-ghost" id="leaveEmailsBtn" style="display:none;"><svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span>Leave emails</span></button>
+		<button type="button" class="btn-ghost" id="worksheetBtn" style="display:none;"><svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/></svg><span>Worksheet sync</span></button>
+		<button type="button" class="btn-ghost" id="adminUsersBtn" style="display:none;"><svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.7 0 4.5 1.6 4.5 4.5"/></svg><span>Manage users</span></button>
+		<button type="button" class="btn-ghost" id="logoutBtn"><svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg><span>Switch user</span></button>
 	</div>
 </div>
 
@@ -938,18 +963,21 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		if (main) main.classList.toggle('visible', !!show);
 	}
 
+	// Admins get these buttons in the left sidebar; everyone else keeps Reset Profile and Switch user in the top bar.
+	const MENU_BUTTON_IDS = ['editProfileBtn', 'manageLeaveYearsBtn', 'companyHolidaysBtn', 'leaveEmailsBtn', 'worksheetBtn', 'adminUsersBtn', 'logoutBtn'];
+	const ADMIN_ONLY_BUTTON_IDS = ['manageLeaveYearsBtn', 'companyHolidaysBtn', 'leaveEmailsBtn', 'worksheetBtn', 'adminUsersBtn'];
 	function updateAdminUi() {
 		const adm = isAdmin();
-		const usersBtn = document.getElementById('adminUsersBtn');
-		if (usersBtn) usersBtn.style.display = adm ? 'inline-block' : 'none';
-		const holBtn = document.getElementById('companyHolidaysBtn');
-		if (holBtn) holBtn.style.display = adm ? 'inline-block' : 'none';
-		const mailBtn = document.getElementById('leaveEmailsBtn');
-		if (mailBtn) mailBtn.style.display = adm ? 'inline-block' : 'none';
-		const wsBtn = document.getElementById('worksheetBtn');
-		if (wsBtn) wsBtn.style.display = adm ? 'inline-block' : 'none';
-		const leaveYearsBtn = document.getElementById('manageLeaveYearsBtn');
-		if (leaveYearsBtn) leaveYearsBtn.style.display = adm ? 'inline-block' : 'none';
+		ADMIN_ONLY_BUTTON_IDS.forEach(id => {
+			const b = document.getElementById(id);
+			if (b) b.style.display = adm ? '' : 'none';
+		});
+		document.body.classList.toggle('admin-layout', adm);
+		const target = adm ? document.querySelector('#adminSidebar .sb-items') : document.querySelector('.user-bar .inner');
+		MENU_BUTTON_IDS.forEach(id => {
+			const b = document.getElementById(id);
+			if (b && target) target.appendChild(b);
+		});
 		const badge = document.getElementById('adminBadge');
 		if (badge) badge.style.display = adm ? 'inline' : 'none';
 		const leaveRow = document.getElementById('leaveManageUserRow');
