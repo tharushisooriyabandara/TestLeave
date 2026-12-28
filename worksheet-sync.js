@@ -285,8 +285,12 @@ function buildQuestionEmail(name, entries, baseUrl, entitlements, reminder) {
 	return { subject, html, text };
 }
 
-/** Emails each linked person about leave still waiting for a type: new ones once, then one reminder a day later. */
-async function sendTypeQuestions(pool, baseUrl, onlyUserId) {
+/**
+ * Emails each linked person about leave still waiting for details: new days once, straight away.
+ * With `reminders` (the morning cron only, so they arrive at the same time each day), days asked
+ * before today get a reminder every day until the form is saved. reminded_on = last reminder date.
+ */
+async function sendTypeQuestions(pool, baseUrl, onlyUserId, { reminders = false } = {}) {
 	if (!emailConfigured()) return [];
 	const today = todayIso();
 	const [links] = onlyUserId
@@ -299,7 +303,8 @@ async function sendTypeQuestions(pool, baseUrl, onlyUserId) {
 			"LEFT JOIN leave_type_requests r ON r.entry_id = e.id WHERE e.user_id = ? AND e.type = 'pending' ORDER BY e.`date`",
 			[link.user_id]);
 		const fresh = pending.filter(e => !e.asked_on);
-		const due = pending.filter(e => e.asked_on && !e.reminded_on && String(e.asked_on).slice(0, 10) < today);
+		const due = !reminders ? [] : pending.filter(e => e.asked_on && String(e.asked_on).slice(0, 10) < today &&
+			(!e.reminded_on || String(e.reminded_on).slice(0, 10) < today));
 		for (const [list, reminder] of [[fresh, false], [due, true]]) {
 			if (!list.length) continue;
 			const mail = buildQuestionEmail(link.name, list, baseUrl, link.leave_entitlements, reminder);

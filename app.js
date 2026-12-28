@@ -370,7 +370,7 @@ app.get('/api/cron/leave-email', async (req, res) => {
 			sync.push({ user_id: link.user_id, error: err.message });
 		}
 	}
-	const typeEmails = await worksheets.sendTypeQuestions(pool, baseUrl(req));
+	const typeEmails = await worksheets.sendTypeQuestions(pool, baseUrl(req), null, { reminders: true });
 	const leaveEmails = emailConfigured() ? await sendLeaveEmails(pool) : { skipped: 'email not set up' };
 	res.json({ sync, typeEmails, leaveEmails });
 });

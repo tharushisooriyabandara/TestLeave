@@ -105,7 +105,7 @@ Every morning (before the leave emails), and whenever an admin clicks **Sync now
 
 - adds each `Leave` row as leave. If the row also has work times, it's a half day. A cover note such as `Will be covered on 2026/04/25` or `COVERED BY: Dec 13 (Sun) 9.30 AM - 6.30 PM` makes it covered leave.
 - updates copied leave when the sheet changes, and removes it when the row no longer says `Leave`. Leave entered by hand in the app is never changed.
-- emails the employee once about new days, with one reminder the next morning. Each day has a **Fill in leave details** button. It opens a form, already filled in from the worksheet, asking for the type, full day / half day / covered (with the cover days), and the reason, just like **Add leave** in the app. Until they save it, the leave shows as **Waiting for type** and doesn't count towards any balance. Once saved, later sheet changes to that day no longer overwrite their answer.
+- emails the employee about new days straight away. Until they fill in the form, a reminder is sent every morning with the daily run (8:00 AM), at most once a day. **Sync now** never sends reminders. Each day has a **Fill in leave details** button. It opens a form, already filled in from the worksheet, asking for the type, full day / half day / covered (with the cover days), and the reason, just like **Add leave** in the app. Until they save it, the leave shows as **Waiting for type** and doesn't count towards any balance. Once saved, later sheet changes to that day no longer overwrite their answer.
 
 The links in that email are signed, so a link only works for that one leave day. Set `LINK_SECRET` (any long random text) in the environment variables to sign them. If it isn't set, `CRON_SECRET` is used.
 
