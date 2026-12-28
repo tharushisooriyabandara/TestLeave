@@ -119,10 +119,21 @@ app.get('/api/entries', async (req, res) => {
 	res.json(rows);
 });
 
+// Leave added by hand replaces a worksheet copy of the same day that is still waiting for details,
+// so the person isn't emailed about leave they've already entered.
+async function dropWaitingCopies(rows) {
+	const ids = rows.filter(r => r.date && !String(r.id).startsWith('ws_'))
+		.map(r => worksheets.entryId(r.user_id, String(r.date).slice(0, 10)));
+	if (!ids.length) return;
+	const [res] = await pool.query("DELETE FROM leave_entries WHERE type = 'pending' AND id IN (?)", [ids]);
+	if (res.affectedRows) await pool.query('DELETE FROM leave_type_requests WHERE entry_id IN (?)', [ids]).catch(() => {});
+}
+
 app.post('/api/entries', async (req, res) => {
 	const row = pick(req.body, ENTRY_FIELDS);
 	if (!row.id || !row.user_id) throw badRequest('id and user_id are required');
 	await pool.query('INSERT INTO leave_entries SET ?', [row]);
+	await dropWaitingCopies([row]);
 	res.status(201).json({ id: row.id });
 });
 
@@ -145,6 +156,7 @@ app.post('/api/entries/batch', async (req, res) => {
 	} finally {
 		conn.release();
 	}
+	await dropWaitingCopies(rows);
 	res.status(201).json({ ids: rows.map(r => r.id) });
 });
 

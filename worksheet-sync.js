@@ -325,7 +325,9 @@ async function sendTypeQuestions(pool, baseUrl, onlyUserId, { reminders = false,
 	for (const link of links) {
 		const [pending] = await pool.query(
 			"SELECT e.id, e.user_id, e.`date`, e.full_or_half, r.asked_on, r.reminded_on FROM leave_entries e " +
-			"LEFT JOIN leave_type_requests r ON r.entry_id = e.id WHERE e.user_id = ? AND e.type = 'pending' ORDER BY e.`date`",
+			"LEFT JOIN leave_type_requests r ON r.entry_id = e.id WHERE e.user_id = ? AND e.type = 'pending' " +
+			// never ask about a day already entered by hand in the app
+			"AND NOT EXISTS (SELECT 1 FROM leave_entries m WHERE m.user_id = e.user_id AND m.`date` = e.`date` AND m.id NOT LIKE 'ws\\_%') ORDER BY e.`date`",
 			[link.user_id]);
 		if (!pending.length) continue;
 		const fresh = pending.filter(e => !e.asked_on);
@@ -534,7 +536,8 @@ async function loadBulk(pool, u, s) {
 	const [[profile]] = await pool.query('SELECT id, name, leave_entitlements FROM leave_profiles WHERE id = ?', [u]);
 	if (!profile) return { error: 'This employee is no longer in Leave Logs.' };
 	const [rows] = await pool.query(
-		"SELECT id, `date`, full_or_half, cover_details FROM leave_entries WHERE user_id = ? AND type = 'pending' AND id LIKE 'ws\\_%' ORDER BY `date`", [u]);
+		"SELECT e.id, e.`date`, e.full_or_half, e.cover_details FROM leave_entries e WHERE e.user_id = ? AND e.type = 'pending' AND e.id LIKE 'ws\\_%' " +
+		"AND NOT EXISTS (SELECT 1 FROM leave_entries m WHERE m.user_id = e.user_id AND m.`date` = e.`date` AND m.id NOT LIKE 'ws\\_%') ORDER BY e.`date`", [u]);
 	const days = rows.map(r => {
 		const date = String(r.date).slice(0, 10);
 		const found = yearFor(profile.leave_entitlements, date);
@@ -758,4 +761,4 @@ async function saveBulkForm(pool, body) {
 	} };
 }
 
-module.exports = { renderBulkForm, saveBulkForm,  renderForm, saveForm,  ensureTables, syncOne, sendTypeQuestions, chooseType, readLeave, parseCsv, csvUrl };
+module.exports = { entryId, renderBulkForm, saveBulkForm,  renderForm, saveForm,  ensureTables, syncOne, sendTypeQuestions, chooseType, readLeave, parseCsv, csvUrl };
