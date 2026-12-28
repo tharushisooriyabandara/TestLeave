@@ -352,6 +352,7 @@
 <div id="adminEditUserModal" class="modal-overlay" aria-hidden="true">
 	<div class="modal-card">
 		<h3>Edit user</h3>
+		<p class="sub" style="margin-top:-0.5rem;">Change or reset this profile. Leave the PIN fields empty to keep the current PIN.</p>
 		<input type="hidden" id="adminEditUserId">
 		<div class="form-row">
 			<label for="adminEditUserName">Full name</label>
@@ -364,6 +365,23 @@
 		<div class="form-row">
 			<label for="adminEditUserJoinDate">Join date</label>
 			<input type="date" id="adminEditUserJoinDate">
+		</div>
+		<div class="form-row">
+			<label for="adminEditUserRole">Role</label>
+			<select id="adminEditUserRole"><option value="user">User</option><option value="admin">Admin</option></select>
+		</div>
+		<div class="form-row">
+			<label for="adminEditUserPin">New 4-digit PIN (optional)</label>
+			<input type="password" id="adminEditUserPin" class="pin-field" style="letter-spacing:0.25em;" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="Keep current">
+		</div>
+		<div class="form-row">
+			<label for="adminEditUserPin2">Confirm new PIN</label>
+			<input type="password" id="adminEditUserPin2" class="pin-field" style="letter-spacing:0.25em;" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="Keep current">
+		</div>
+		<div class="form-row">
+			<label for="adminEditUserSheet">Worksheet link (optional: the shared spreadsheet link, their tab is found by name; empty = not synced)</label>
+			<input type="url" id="adminEditUserSheet" maxlength="500" placeholder="https://docs.google.com/spreadsheets/d/…/edit?usp=sharing" style="max-width:none;width:100%;">
+			<span class="sub" id="adminEditUserSheetNote"></span>
 		</div>
 		<div class="modal-actions">
 			<button type="button" class="btn btn-primary" id="adminEditUserSaveBtn">Save changes</button>
@@ -1725,6 +1743,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		}
 	}
 
+	let adminEditUserLink = null; // the user's worksheet link when the window opened
+	let adminEditSharedLink = ''; // a shared spreadsheet link already used by someone, to suggest
 	function openAdminEditUserModal(open, p) {
 		const m = document.getElementById('adminEditUserModal');
 		m.classList.toggle('open', !!open);
@@ -1734,7 +1754,26 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('adminEditUserName').value = p.name || '';
 		document.getElementById('adminEditUserEmail').value = p.email || '';
 		document.getElementById('adminEditUserJoinDate').value = p.join_date ? String(p.join_date).slice(0, 10) : '';
-		document.getElementById('adminEditUserEmail').focus();
+		document.getElementById('adminEditUserRole').value = p.role === 'admin' ? 'admin' : 'user';
+		document.getElementById('adminEditUserPin').value = '';
+		document.getElementById('adminEditUserPin2').value = '';
+		const sheet = document.getElementById('adminEditUserSheet'), note = document.getElementById('adminEditUserSheetNote');
+		sheet.value = '';
+		note.textContent = 'Loading…';
+		adminEditUserLink = null;
+		apiFetch('/worksheets', { method: 'GET' }).then(data => {
+			if (document.getElementById('adminEditUserId').value !== p.id) return;
+			const links = (data && data.links) || [];
+			adminEditUserLink = links.find(l => l.user_id === p.id) || null;
+			adminEditSharedLink = (links.map(l => l.sheet_url).find(u => u && !/[#?&]gid=\d+/.test(u))) || '';
+			sheet.value = adminEditUserLink ? adminEditUserLink.sheet_url : '';
+			note.innerHTML = adminEditUserLink
+				? escHtml('Last sync: ' + fmtSyncTime(adminEditUserLink.last_sync_at) + (adminEditUserLink.last_result ? ' · ' + adminEditUserLink.last_result : ''))
+				: adminEditSharedLink ? 'Not synced. <a href="#" id="adminEditUseShared">Use the shared spreadsheet link</a>' : 'Not synced.';
+			const use = document.getElementById('adminEditUseShared');
+			if (use) use.onclick = ev => { ev.preventDefault(); sheet.value = adminEditSharedLink; };
+		}).catch(() => { note.textContent = ''; });
+		document.getElementById('adminEditUserName').focus();
 	}
 
 	async function saveAdminEditUser() {
@@ -1742,12 +1781,31 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const name = document.getElementById('adminEditUserName').value.trim();
 		const email = document.getElementById('adminEditUserEmail').value.trim();
 		const joinDate = document.getElementById('adminEditUserJoinDate').value;
+		const role = document.getElementById('adminEditUserRole').value;
+		const pin = document.getElementById('adminEditUserPin').value.trim();
+		const pin2 = document.getElementById('adminEditUserPin2').value.trim();
+		const sheetUrl = document.getElementById('adminEditUserSheet').value.trim();
 		if (!name) { showToast('Enter full name.', true); return; }
 		if (email && !isEmail(email)) { showToast('Enter a valid email address, or leave it empty.', true); return; }
-		const patch = { name: name, email: email || null };
+		if (pin || pin2) {
+			if (!validatePin(pin)) { showToast('New PIN must be exactly 4 digits.', true); return; }
+			if (pin !== pin2) { showToast('New PIN and confirmation do not match.', true); return; }
+		}
+		if (id === getUserId() && role !== 'admin') { showToast("You can't remove your own admin role.", true); return; }
+		if (sheetUrl && !/docs\.google\.com\/spreadsheets\/d\//.test(sheetUrl)) { showToast('Paste a Google Sheets link, or leave it empty.', true); return; }
+		if (sheetUrl && !email && !(adminEditUserLink && adminEditUserLink.email)) { showToast('Add their email so they can get the leave details emails.', true); return; }
+		const patch = { name: name, email: email || null, role: role };
 		if (joinDate && joinDate.length >= 10) patch.join_date = joinDate;
+		if (pin) patch.pin = pin;
 		try {
 			await patchProfileById(id, patch);
+			// Worksheet link: saved, changed or removed. Emails go to the profile email.
+			const oldUrl = adminEditUserLink ? adminEditUserLink.sheet_url : '';
+			if (sheetUrl && (sheetUrl !== oldUrl || (adminEditUserLink && adminEditUserLink.email && email))) {
+				await apiFetch('/worksheets/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ email: email ? '' : (adminEditUserLink && adminEditUserLink.email) || '', sheet_url: sheetUrl }) });
+			} else if (!sheetUrl && oldUrl) {
+				await apiFetch('/worksheets/' + encodeURIComponent(id), { method: 'DELETE' });
+			}
 			if (id === getUserId()) {
 				setProfileName(name);
 				const nameEl = document.getElementById('loggedInName');
@@ -1755,11 +1813,12 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				if (patch.join_date) setJoinDate(patch.join_date);
 			}
 			openAdminEditUserModal(false);
-			showToast('User updated ✓');
+			showToast('User updated ✓' + (sheetUrl && sheetUrl !== (adminEditUserLink ? adminEditUserLink.sheet_url : '') ? ' Their worksheet syncs every morning, or use Sync now in Worksheet sync.' : ''));
 			await populateLeaveManageUserSelect();
 			await refreshAdminUsersList();
 		} catch (err) {
-			showToast('Could not save: ' + err.message, true);
+			const msg = String(err.message || '');
+			showToast(/duplicate|unique/i.test(msg) ? 'That PIN is already taken. Choose another.' : 'Could not save: ' + msg, true);
 		}
 	}
 
