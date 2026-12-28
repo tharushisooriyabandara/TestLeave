@@ -43,14 +43,6 @@ function addDays(iso, n) {
 	return d.toISOString().slice(0, 10);
 }
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-function fmtDate(iso, withYear) {
-	const d = new Date(iso + 'T00:00:00Z');
-	return DAYS[d.getUTCDay()] + ', ' + String(d.getUTCDate()).padStart(2, '0') + ' ' + MONTHS[d.getUTCMonth()] +
-		(withYear ? ' ' + d.getUTCFullYear() : '');
-}
-
 function parseJson(v) {
 	if (v == null) return [];
 	if (typeof v !== 'string') return v;
@@ -66,16 +58,25 @@ const hours = t => { const p = String(t || '').split(':'); return Number(p[0]) +
 
 /** Same rule as the calendar: covered leave's length comes from its cover rows. */
 function leaveLength(entry) {
-	if (entry.full_or_half === 'half') return 'Half day';
-	if (entry.full_or_half !== 'covered') return 'Full day';
+	if (entry.full_or_half === 'half') return 'Half Day';
+	if (entry.full_or_half !== 'covered') return 'Full Day';
 	const list = covers(entry);
-	if (!list.length) return 'Full day';
+	if (!list.length) return 'Full Day';
 	const days = list.reduce((s, c) => s + (c.kind === 'half' ? 0.5 : c.kind === 'time' ? (hours(c.to) - hours(c.from) >= 8 ? 1 : 0.5) : 1), 0);
-	return days < 1 ? 'Half day' : 'Full day';
+	return days < 1 ? 'Half Day' : 'Full Day';
+}
+
+/** "13:00" → "01:00 PM" */
+function fmtTime(t) {
+	const p = String(t || '').split(':');
+	const hh = Number(p[0]);
+	if (Number.isNaN(hh)) return '?';
+	const h12 = hh % 12 || 12;
+	return String(h12).padStart(2, '0') + ':' + String(Number(p[1]) || 0).padStart(2, '0') + ' ' + (hh < 12 ? 'AM' : 'PM');
 }
 
 function coverLength(c) {
-	return c.kind === 'time' ? (c.from || '?') + '–' + (c.to || '?') : c.kind === 'half' ? 'Half day' : 'Full day';
+	return c.kind === 'time' ? fmtTime(c.from) + ' – ' + fmtTime(c.to) : c.kind === 'half' ? 'Half Day' : 'Full Day';
 }
 
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -101,30 +102,31 @@ async function loadDay(pool, day) {
 
 const LONG_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const LONG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-/** e.g. "Monday, 28 December 2026" */
+/** e.g. "Friday, 04 December 2026" */
 function fmtLongDate(iso) {
 	const d = new Date(iso + 'T00:00:00Z');
-	return LONG_DAYS[d.getUTCDay()] + ', ' + d.getUTCDate() + ' ' + LONG_MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+	return LONG_DAYS[d.getUTCDay()] + ', ' + String(d.getUTCDate()).padStart(2, '0') + ' ' + LONG_MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
 }
 
 function buildEmail(recipient, day, leave, covering) {
-	const title = 'Leave and Covering Details – ' + fmtLongDate(day);
+	const subject = 'Leave and Covering Details – ' + fmtLongDate(day);
 	const greet = recipient.name ? 'Hi ' + recipient.name + ',' : 'Hi,';
-	const leaveLines = leave.map(x => x.name + ' — ' + x.length);
-	const coverLines = covering.map(x => x.name + ' — ' + x.length + ' (covering leave on ' + fmtDate(x.leaveDate) + ')');
-	const text = [greet, '', 'Today below are leave and covering details.', '',
-		'On leave today', '', ...(leaveLines.length ? leaveLines : ['No one']), '',
-		'Covering today', '', ...(coverLines.length ? coverLines : ['No one']), '',
-		'Delivergate Leave Logs'].join('\n');
-	const list = (lines, color) => lines.length
-		? '<ul style="margin:0.25rem 0 1rem;padding-left:1.25rem;">' + lines.map(l => '<li style="margin:0.2rem 0;">' + esc(l) + '</li>').join('') + '</ul>'
-		: '<p style="margin:0.25rem 0 1rem;color:#777;">No one</p>';
+	const intro = 'Please find below the leave and covering details for today, ' + fmtLongDate(day) + '.';
+	const leaveLines = leave.map(x => x.name + ' – ' + x.length);
+	const coverLines = covering.map(x => x.name + ' – ' + x.length + ' (Covering leave for ' + fmtLongDate(x.leaveDate) + ')');
+	const textList = lines => lines.length ? lines.flatMap((l, i) => i ? ['', l] : [l]) : ['No one'];
+	const text = [greet, '', intro, '',
+		'On Leave Today', '', ...textList(leaveLines), '',
+		'Covering Today', '', ...textList(coverLines)].join('\n');
+	const list = lines => lines.length
+		? lines.map(l => '<p style="margin:0.35rem 0;">' + esc(l) + '</p>').join('')
+		: '<p style="margin:0.35rem 0;color:#777;">No one</p>';
 	const html = '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1f2937;max-width:560px;">' +
-		'<p style="margin-top:0;">' + esc(greet) + '</p><p>Today below are leave and covering details.</p>' +
-		'<h3 style="color:#b4235a;font-size:15px;margin:1rem 0 0;">On leave today</h3>' + list(leaveLines) +
-		'<h3 style="color:#15803d;font-size:15px;margin:1rem 0 0;">Covering today</h3>' + list(coverLines) +
-		'<p style="color:#777;font-size:12px;margin-top:1.5rem;">Delivergate Leave Logs</p></div>';
-	return { subject: title, text, html };
+		'<p style="margin-top:0;">' + esc(greet) + '</p><p>' + esc(intro) + '</p>' +
+		'<h3 style="color:#b4235a;font-size:15px;margin:1.25rem 0 0.5rem;">On Leave Today</h3>' + list(leaveLines) +
+		'<h3 style="color:#15803d;font-size:15px;margin:1.25rem 0 0.5rem;">Covering Today</h3>' + list(coverLines) +
+		'</div>';
+	return { subject, text, html };
 }
 
 /**
