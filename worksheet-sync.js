@@ -128,7 +128,9 @@ async function fetchSheet(sheetUrl) {
 }
 
 // ── Understanding rows ──
-const isTime = s => /^\d{1,2}[.:]\d{2}\s*[AP]M$/i.test(String(s || '').trim());
+// "9.19 AM", "9:22:46 AM", "2.05 P.M.", "12.15.38 P.M."
+const AMPM = '([AP])\\.?\\s*M\\.?';
+const isTime = s => new RegExp('^\\d{1,2}[.:]\\d{2}(?:[.:]\\d{2})?\\s*' + AMPM + '$', 'i').test(String(s || '').trim());
 /**
  * A cell is a leave note when any line in it contains the word "leave" or "leaves" ("Leave", "On leave",
  * "Half day leave", "Sick leave", ...). A line that also mentions "cover" is skipped: it is a
@@ -162,8 +164,41 @@ function nearestYear(month, day, leaveIso) {
 	return best.iso;
 }
 
+/** "11/26/2026" with order 'mdy', or "26/11/2026" with 'dmy' → "2026-11-26" (null if not a real date). */
+function dmyIso(a, b, y, order) {
+	const [mo, d] = order === 'dmy' ? [Number(b), Number(a)] : [Number(a), Number(b)];
+	const iso = y + '-' + pad(mo) + '-' + pad(d);
+	const t = new Date(iso + 'T00:00:00Z');
+	return mo >= 1 && mo <= 12 && !Number.isNaN(t.getTime()) && t.getUTCDate() === d ? iso : null;
+}
+
+/**
+ * Which way round a sheet writes day and month in "11/26/2026"-style dates: a first number over 12
+ * means day first, a second number over 12 means month first. If neither shows up, month first
+ * (Google Sheets' default).
+ */
+function dateOrder(rows) {
+	let dmy = 0, mdy = 0;
+	for (const r of rows) {
+		const m = String(r[0] || '').trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+		if (!m) continue;
+		if (Number(m[1]) > 12) dmy++;
+		if (Number(m[2]) > 12) mdy++;
+	}
+	return dmy > mdy ? 'dmy' : 'mdy';
+}
+
+/** Column A date: "2026/01/02", "2026-01-02", or "1/2/2026" read with the sheet's order. */
+function rowDate(cell, order) {
+	const v = String(cell || '').trim();
+	let m = v.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/);
+	if (m) return dmyIso(m[3], m[2], m[1], 'dmy');
+	m = v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+	return m ? dmyIso(m[1], m[2], m[3], order) : null;
+}
+
 /** Cover days written in a leave note. Returns { covers, unreadable }. */
-function parseCovers(note, leaveIso) {
+function parseCovers(note, leaveIso, order) {
 	const covers = [];
 	const lines = String(note).split(/\n/).slice(0); // the first line is usually just "Leave"
 	for (const line of lines) {
@@ -172,7 +207,11 @@ function parseCovers(note, leaveIso) {
 		for (const m of line.matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b/gi)) {
 			dates.push(nearestYear(MONTHS[m[1].toLowerCase()], Number(m[2]), leaveIso));
 		}
-		const t = line.match(/(\d{1,2})[.:](\d{2})\s*([AP]M)\s*(?:-|–|to)\s*(\d{1,2})[.:](\d{2})\s*([AP]M)/i);
+		for (const m of line.matchAll(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})\b/g)) {
+			const iso = dmyIso(m[1], m[2], m[3], order);
+			if (iso) dates.push(iso);
+		}
+		const t = line.match(new RegExp('(\\d{1,2})[.:](\\d{2})(?:[.:]\\d{2})?\\s*' + AMPM + '\\s*(?:-|–|to)\\s*(\\d{1,2})[.:](\\d{2})(?:[.:]\\d{2})?\\s*' + AMPM, 'i'));
 		for (const date of dates) {
 			if (date === leaveIso) continue;
 			covers.push(t ? { date, kind: 'time', from: to24(t[1], t[2], t[3]), to: to24(t[4], t[5], t[6]) } : { date, kind: 'full' });
@@ -185,11 +224,12 @@ function parseCovers(note, leaveIso) {
 /** Leave days found in the sheet rows: [{ date, half, covers, note }], plus problems to show the admin. */
 function readLeave(rows) {
 	const leave = [], problems = [];
+	const order = dateOrder(rows);
+	const seen = new Set();
 	let minDate = null, maxDate = null;
 	for (const r of rows) {
-		const m = String(r[0] || '').trim().match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
-		if (!m) continue;
-		const date = m[1] + '-' + pad(m[2]) + '-' + pad(m[3]);
+		const date = rowDate(r[0], order);
+		if (!date) continue;
 		if (!minDate || date < minDate) minDate = date;
 		if (!maxDate || date > maxDate) maxDate = date;
 		const login = String(r[1] || '');
@@ -200,7 +240,9 @@ function readLeave(rows) {
 		// "half day" / "full day" in the note decides; otherwise work times in the row mean a half day.
 		const leaveLine = note.split('\n').find(line => /\bleaves?\b/i.test(line) && !/cover/i.test(line) && !POWER_CUT.test(line)) || note;
 		const half = /half/i.test(leaveLine) ? true : /full/i.test(leaveLine) ? false : workTimes;
-		const { covers, unreadable } = parseCovers(note, date);
+		if (seen.has(date)) { problems.push(date + ': written on more than one row, only the first is used'); continue; }
+		seen.add(date);
+		const { covers, unreadable } = parseCovers(note, date, order);
 		if (unreadable) problems.push(date + ': cover note not understood ("' + note.replace(/\s+/g, ' ').trim() + '")');
 		leave.push({ date, half, covers, note: note.trim() });
 	}
@@ -217,7 +259,7 @@ async function syncOne(pool, link, ensureLeaveTypes, cache) {
 	const sheet = await resolveSheet(link.sheet_url, profile && profile.name, cache);
 	const rows = await fetchSheet(sheet.url);
 	const { leave, problems, minDate, maxDate } = readLeave(rows);
-	if (!minDate) throw new Error('No dated rows found. Is this the work-log tab (dates like 2026/01/02 in column A)?');
+	if (!minDate) throw new Error('No dated rows found. Is this the work-log tab (dates like 2026/01/02 or 1/2/2026 in column A)?');
 	// Earlier versions labelled copied leave "From worksheet": clear that note.
 	await pool.query("UPDATE leave_entries SET extra_note = NULL WHERE user_id = ? AND id LIKE 'ws\\_%' AND extra_note = 'From worksheet'", [link.user_id]);
 	const [existing] = await pool.query(
