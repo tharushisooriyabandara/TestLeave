@@ -104,6 +104,7 @@
 		.gate-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
 		.gate-actions .btn { flex: 1; min-width: 120px; }
 		.modal-overlay { position: fixed; inset: 0; z-index: 1100; background: rgba(0,0,0,0.45); display: none; align-items: center; justify-content: center; padding: 1rem; }
+		.modal-overlay.modal-on-top { z-index: 1150; } /* opened from another window, so it must sit above it */
 		.modal-overlay.open { display: flex; }
 		.modal-card { background: #fff; border-radius: 10px; padding: 1.25rem; max-width: 420px; width: 100%; max-height: 90vh; overflow-y: auto; }
 		.modal-card.modal-wide { max-width: 920px; }
@@ -287,7 +288,7 @@
 	</div>
 </div>
 
-<div id="addUserModal" class="modal-overlay" aria-hidden="true">
+<div id="addUserModal" class="modal-overlay modal-on-top" aria-hidden="true">
 	<div class="modal-card">
 		<h3>Add user</h3>
 		<p class="sub" style="margin-top:-0.5rem;">Creates a profile and links all leave records to it.</p>
@@ -349,7 +350,35 @@
 	</div>
 </div>
 
-<div id="adminEditUserModal" class="modal-overlay" aria-hidden="true">
+<div id="adminUsersModal" class="modal-overlay" aria-hidden="true">
+	<div class="modal-card modal-wide">
+		<h3>All users</h3>
+		<p class="sub" style="margin-top:-0.5rem;">Add users, manage career timelines, reset PINs, or remove users.</p>
+		<p style="margin-bottom:0.75rem;display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
+			<button type="button" class="btn btn-primary" id="adminAddUserBtn">Add user</button>
+			<button type="button" class="btn btn-primary" id="adminUsersRefreshBtn">Refresh</button>
+			<button type="button" class="btn btn-ghost" id="adminUsersCloseBtn">Close</button>
+		</p>
+		<div style="overflow-x:auto;">
+			<table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
+				<thead>
+					<tr style="background:var(--primary-light);">
+						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Name</th>
+						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Email</th>
+						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Profile ID</th>
+						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Join date</th>
+						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Role</th>
+						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">PIN</th>
+						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Actions</th>
+					</tr>
+				</thead>
+				<tbody id="adminUsersTableBody"></tbody>
+			</table>
+		</div>
+	</div>
+</div>
+
+<div id="adminEditUserModal" class="modal-overlay modal-on-top" aria-hidden="true">
 	<div class="modal-card">
 		<h3>Edit user</h3>
 		<p class="sub" style="margin-top:-0.5rem;">Change or reset this profile. Leave the PIN fields empty to keep the current PIN.</p>
@@ -386,34 +415,6 @@
 		<div class="modal-actions">
 			<button type="button" class="btn btn-primary" id="adminEditUserSaveBtn">Save changes</button>
 			<button type="button" class="btn btn-ghost" id="adminEditUserCancelBtn">Cancel</button>
-		</div>
-	</div>
-</div>
-
-<div id="adminUsersModal" class="modal-overlay" aria-hidden="true">
-	<div class="modal-card modal-wide">
-		<h3>All users</h3>
-		<p class="sub" style="margin-top:-0.5rem;">Add users, manage career timelines, reset PINs, or remove users.</p>
-		<p style="margin-bottom:0.75rem;display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
-			<button type="button" class="btn btn-primary" id="adminAddUserBtn">Add user</button>
-			<button type="button" class="btn btn-primary" id="adminUsersRefreshBtn">Refresh</button>
-			<button type="button" class="btn btn-ghost" id="adminUsersCloseBtn">Close</button>
-		</p>
-		<div style="overflow-x:auto;">
-			<table style="width:100%;border-collapse:collapse;font-size:0.875rem;">
-				<thead>
-					<tr style="background:var(--primary-light);">
-						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Name</th>
-						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Email</th>
-						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Profile ID</th>
-						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Join date</th>
-						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Role</th>
-						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">PIN</th>
-						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Actions</th>
-					</tr>
-				</thead>
-				<tbody id="adminUsersTableBody"></tbody>
-			</table>
 		</div>
 	</div>
 </div>
