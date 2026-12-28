@@ -213,21 +213,27 @@ app.delete('/api/holidays/:id', async (req, res) => {
 
 // ── Daily leave emails (admin picks who gets one, and whose leave it lists) ──
 const { emailConfigured, missingEmailSettings, sendLeaveEmails } = require('./leave-email');
-const RECIPIENT_FIELDS = ['id', 'name', 'email', 'user_ids'];
+// recipient_user_id: the recipient's own profile, so their own leave is always in their email.
+const RECIPIENT_FIELDS = ['id', 'recipient_user_id', 'name', 'email', 'user_ids'];
 
 let recipientsTableReady = null;
 function ensureRecipientsTable() {
 	if (!recipientsTableReady) {
-		recipientsTableReady = pool.query(
+		recipientsTableReady = (async () => {
+			await pool.query(
 			'CREATE TABLE IF NOT EXISTS leave_email_recipients (' +
 			'  id         VARCHAR(64)  NOT NULL,' +
+			'  recipient_user_id VARCHAR(64) NULL,' +
 			'  name       VARCHAR(120) NOT NULL,' +
 			'  email      VARCHAR(190) NOT NULL,' +
 			'  user_ids   JSON         NULL,' +
 			'  created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,' +
 			'  PRIMARY KEY (id)' +
-			') ENGINE=InnoDB'
-		).catch(err => { recipientsTableReady = null; throw err; });
+			') ENGINE=InnoDB');
+			// Tables made before recipient_user_id existed get the column added.
+			const [cols] = await pool.query("SHOW COLUMNS FROM leave_email_recipients LIKE 'recipient_user_id'");
+			if (!cols.length) await pool.query('ALTER TABLE leave_email_recipients ADD COLUMN recipient_user_id VARCHAR(64) NULL AFTER id');
+		})().catch(err => { recipientsTableReady = null; throw err; });
 	}
 	return recipientsTableReady;
 }
@@ -248,7 +254,7 @@ function pickRecipient(body, fields) {
 }
 
 app.get('/api/email-recipients', async (req, res) => {
-	const [rows] = await pool.query('SELECT id, name, email, user_ids FROM leave_email_recipients ORDER BY name');
+	const [rows] = await pool.query('SELECT id, recipient_user_id, name, email, user_ids FROM leave_email_recipients ORDER BY name');
 	rows.forEach(r => { r.user_ids = parseJsonColumn(r.user_ids); });
 	res.json({ configured: emailConfigured(), missing: missingEmailSettings(), recipients: rows });
 });

@@ -97,7 +97,7 @@ async function loadDay(pool, day) {
 		user_id: e.user_id, name: names[e.user_id] || 'Unknown user', length: coverLength(c), leaveDate: String(e.date).slice(0, 10)
 	})));
 	const byName = (a, b) => a.name.localeCompare(b.name);
-	return { leave: leave.sort(byName), covering: covering.sort(byName) };
+	return { leave: leave.sort(byName), covering: covering.sort(byName), profiles };
 }
 
 const LONG_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -153,12 +153,16 @@ async function sendLeaveEmails(pool, { onlyId, sendEmpty } = {}) {
 	}
 	const day = todayIso();
 	const [rows] = onlyId
-		? await pool.query('SELECT id, name, email, user_ids FROM leave_email_recipients WHERE id = ?', [onlyId])
-		: await pool.query('SELECT id, name, email, user_ids FROM leave_email_recipients');
-	const { leave, covering } = await loadDay(pool, day);
+		? await pool.query('SELECT id, recipient_user_id, name, email, user_ids FROM leave_email_recipients WHERE id = ?', [onlyId])
+		: await pool.query('SELECT id, recipient_user_id, name, email, user_ids FROM leave_email_recipients');
+	const { leave, covering, profiles } = await loadDay(pool, day);
 	const results = [];
 	for (const r of rows) {
 		const ids = new Set(parseJson(r.user_ids));
+		// The recipient's own leave and covering are always included, ticked or not.
+		// Recipients saved before recipient_user_id existed are matched by name.
+		const ownId = r.recipient_user_id || (profiles.find(p => p.name === r.name) || {}).id;
+		if (ownId) ids.add(ownId);
 		const myLeave = leave.filter(x => ids.has(x.user_id));
 		const myCovering = covering.filter(x => ids.has(x.user_id));
 		if (!myLeave.length && !myCovering.length && !sendEmpty) {

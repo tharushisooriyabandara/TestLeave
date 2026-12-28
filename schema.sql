@@ -63,6 +63,7 @@ VALUES ('prof_admin', 'Administrator', '0000', '2025-03-03', 'admin');
 -- ── Daily leave emails (admin picks who gets one, and whose leave it lists) ──
 CREATE TABLE IF NOT EXISTS leave_email_recipients (
 	id         VARCHAR(64)  NOT NULL,
+	recipient_user_id VARCHAR(64) NULL,                -- the recipient's own profile: their own leave is always included
 	name       VARCHAR(120) NOT NULL,
 	email      VARCHAR(190) NOT NULL,
 	user_ids   JSON         NULL,                        -- employees whose leave this person gets

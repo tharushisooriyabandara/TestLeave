@@ -409,7 +409,7 @@
 <div id="leaveEmailsModal" class="modal-overlay" aria-hidden="true">
 	<div class="modal-card modal-wide">
 		<h3>Leave emails</h3>
-		<p class="sub" style="margin-top:-0.5rem;">Only the people added here get an email. Every morning at 8:00 AM each one gets that day's leave and covering details for the employees you tick for them. On a day with nothing to report, no email is sent.</p>
+		<p class="sub" style="margin-top:-0.5rem;">Only the people added here get an email. Every morning at 8:00 AM each one gets that day's leave and covering details for the employees you tick for them, plus their own leave and covering. On a day with nothing to report, no email is sent.</p>
 		<div class="mail-warn" id="leaveEmailsWarn" style="display:none;">Email sending isn't set up on the server yet. You can still add recipients now. Emails start once <code>SMTP_HOST</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code> and <code>MAIL_FROM</code> are added to the server's environment variables.</div>
 		<input type="hidden" id="leaveEmailEditId" value="">
 		<div class="mail-form">
@@ -1801,7 +1801,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		tbody.innerHTML = leaveEmailRecipients.map(r => {
 			const names = (r.user_ids || []).map(leaveEmailProfileName).filter(Boolean);
 			return '<tr><td><strong>' + escHtml(r.name) + '</strong><br><span class="sub">' + escHtml(r.email) + '</span></td>' +
-				'<td class="people">' + (names.length ? escHtml(names.join(', ')) : '<span class="sub">No one picked</span>') + '</td>' +
+				'<td class="people">' + (names.length ? escHtml(names.join(', ')) : '<span class="sub">Only their own leave</span>') + '</td>' +
 				'<td style="white-space:nowrap;text-align:right;">' +
 				'<button type="button" class="btn-ghost mail-send" data-id="' + escHtml(r.id) + '">Send now</button> ' +
 				'<button type="button" class="btn-edit mail-edit" data-id="' + escHtml(r.id) + '">Edit</button>' +
@@ -1813,7 +1813,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				const r = byId(btn);
 				if (!r) return;
 				document.getElementById('leaveEmailEditId').value = r.id;
-				const match = leaveEmailProfiles.find(p => p.name === r.name);
+				const match = leaveEmailProfiles.find(p => p.id === r.recipient_user_id) || leaveEmailProfiles.find(p => p.name === r.name);
 				document.getElementById('leaveEmailUser').value = match ? match.id : '';
 				document.getElementById('leaveEmailAddress').value = r.email;
 				const ids = new Set(r.user_ids || []);
@@ -1850,16 +1850,15 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const name = leaveEmailProfileName(userId);
 		if (!name) { showToast('Choose who gets the email.', true); return; }
 		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('Enter a valid email address.', true); return; }
-		if (!userIds.length) { showToast('Tick at least one employee whose leave they should get.', true); return; }
 		const btn = document.getElementById('leaveEmailSaveBtn');
 		btn.disabled = true;
 		try {
 			if (id) {
-				await apiFetch('/email-recipients/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ name, email, user_ids: userIds }) });
+				await apiFetch('/email-recipients/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ recipient_user_id: userId, name, email, user_ids: userIds }) });
 				showToast('Recipient updated.');
 			} else {
 				const newId = 'mail_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
-				await apiFetch('/email-recipients', { method: 'POST', body: JSON.stringify({ id: newId, name, email, user_ids: userIds }) });
+				await apiFetch('/email-recipients', { method: 'POST', body: JSON.stringify({ id: newId, recipient_user_id: userId, name, email, user_ids: userIds }) });
 				showToast('Recipient added.');
 			}
 			clearLeaveEmailForm();
