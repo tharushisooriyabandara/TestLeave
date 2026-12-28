@@ -75,8 +75,14 @@ async function fetchSheet(sheetUrl) {
 
 // ── Understanding rows ──
 const isTime = s => /^\d{1,2}[.:]\d{2}\s*[AP]M$/i.test(String(s || '').trim());
-// A cell starting with "Leave" or "Half day leave", but not "Leave cover…" (a covering day's task note).
-const LEAVE_NOTE = /^\s*(half[ \t-]*day[ \t]+)?leave\b(?![ \t]*cover)/i;
+/**
+ * A cell is a leave note when any line in it contains the word "leave" or "leaves" ("Leave", "On leave",
+ * "Half day leave", "Sick leave", ...). A line that also mentions "cover" is skipped: it is a
+ * covering day's task note ("Covered full day for Dec 21 leave", "04/20 leave cover").
+ */
+function isLeaveNote(cell) {
+	return String(cell || '').split(/\n/).some(line => /\bleaves?\b/i.test(line) && !/cover/i.test(line));
+}
 const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 const pad = n => String(n).padStart(2, '0');
 
@@ -131,16 +137,12 @@ function readLeave(rows) {
 		if (!maxDate || date > maxDate) maxDate = date;
 		const login = String(r[1] || '');
 		const workTimes = [2, 3, 4, 5, 6].some(i => isTime(r[i])) || isTime(login);
-		let note = null, half = false;
-		if (LEAVE_NOTE.test(login)) { note = login; half = workTimes; }
-		else {
-			// "Leave" typed in another column (e.g. Task Description): a half day if the row has
-			// work times, otherwise a full day.
-			const cell = r.slice(2).find(c => LEAVE_NOTE.test(String(c || '')));
-			if (cell) { note = String(cell); half = workTimes; }
-		}
+		// The Log-in Time cell first, then any other column (e.g. Task Description).
+		const note = isLeaveNote(login) ? login : r.slice(2).map(String).find(isLeaveNote);
 		if (!note) continue;
-		if (/half/i.test(note.split('\n')[0])) half = true;
+		// "half day" / "full day" in the note decides; otherwise work times in the row mean a half day.
+		const leaveLine = note.split('\n').find(line => /\bleaves?\b/i.test(line) && !/cover/i.test(line)) || note;
+		const half = /half/i.test(leaveLine) ? true : /full/i.test(leaveLine) ? false : workTimes;
 		const { covers, unreadable } = parseCovers(note, date);
 		if (unreadable) problems.push(date + ': cover note not understood ("' + note.replace(/\s+/g, ' ').trim() + '")');
 		leave.push({ date, half, covers, note: note.trim() });
