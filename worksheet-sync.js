@@ -64,6 +64,54 @@ function parseCsv(text) {
 	return rows;
 }
 
+const sheetId = url => (String(url).match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/) || [])[1];
+const hasGid = url => /[#?&]gid=\d+/.test(String(url));
+
+/** Tabs of a shared spreadsheet: [{ name, gid }], read from its public web view. */
+async function listTabs(sheetUrl) {
+	const id = sheetId(sheetUrl);
+	if (!id) throw Object.assign(new Error('That is not a Google Sheets link'), { status: 400 });
+	const res = await fetch('https://docs.google.com/spreadsheets/d/' + id + '/htmlview', { redirect: 'follow' });
+	const html = res.ok ? await res.text() : '';
+	const unJs = s => s.replace(/\\x([0-9a-f]{2})/gi, (m, h) => String.fromCharCode(parseInt(h, 16)))
+		.replace(/\\u([0-9a-f]{4})/gi, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\(.)/g, '$1');
+	const tabs = [];
+	const re = /items\.push\(\{name: "((?:[^"\\]|\\.)*)",[^}]*?gid: "(\d+)"/g;
+	let m;
+	while ((m = re.exec(html))) tabs.push({ name: unJs(m[1]), gid: m[2] });
+	if (!tabs.length) throw new Error('Could not read the worksheet tabs. Check that it is shared as "Anyone with the link can view".');
+	return tabs;
+}
+
+/** The tab named after the employee: full name, then first name, then any one word of their name. */
+function matchTab(tabs, name) {
+	const norm = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+	const full = norm(name), words = full.split(' ').filter(Boolean);
+	if (!words.length) return null;
+	const byName = n => tabs.filter(t => norm(t.name) === n);
+	const exact = byName(full);
+	if (exact.length === 1) return exact[0];
+	const first = byName(words[0]);
+	if (first.length === 1) return first[0];
+	const anyWord = tabs.filter(t => words.includes(norm(t.name)));
+	return anyWord.length === 1 ? anyWord[0] : null;
+}
+
+/**
+ * The link to read for an employee. A link to one tab (with gid=) is used as it is. A link to the
+ * whole spreadsheet finds the tab named after the employee.
+ */
+async function resolveSheet(sheetUrl, employeeName) {
+	if (hasGid(sheetUrl)) return { url: sheetUrl, tab: null };
+	const tabs = await listTabs(sheetUrl);
+	const tab = matchTab(tabs, employeeName);
+	if (!tab) {
+		throw new Error('No tab named after ' + (employeeName || 'this employee') + ' in the worksheet. Name their tab with their first name, ' +
+			'or paste the link to their tab. Tabs: ' + tabs.map(t => t.name).join(', ') + '.');
+	}
+	return { url: 'https://docs.google.com/spreadsheets/d/' + sheetId(sheetUrl) + '/edit#gid=' + tab.gid, tab: tab.name };
+}
+
 async function fetchSheet(sheetUrl) {
 	const res = await fetch(csvUrl(sheetUrl), { redirect: 'follow' });
 	const type = res.headers.get('content-type') || '';
@@ -158,7 +206,9 @@ const entryId = (userId, date) => 'ws_' + userId + '_' + date;
 
 async function syncOne(pool, link, ensureLeaveTypes) {
 	await ensureLeaveTypes();
-	const rows = await fetchSheet(link.sheet_url);
+	const [[profile]] = await pool.query('SELECT name FROM leave_profiles WHERE id = ?', [link.user_id]);
+	const sheet = await resolveSheet(link.sheet_url, profile && profile.name);
+	const rows = await fetchSheet(sheet.url);
 	const { leave, problems, minDate, maxDate } = readLeave(rows);
 	if (!minDate) throw new Error('No dated rows found. Is this the work-log tab (dates like 2026/01/02 in column A)?');
 	// Earlier versions labelled copied leave "From worksheet": clear that note.
@@ -202,7 +252,7 @@ async function syncOne(pool, link, ensureLeaveTypes) {
 	}
 	const [[{ waiting }]] = await pool.query(
 		"SELECT COUNT(*) AS waiting FROM leave_entries WHERE user_id = ? AND type = 'pending'", [link.user_id]);
-	const parts = [leave.length + ' leave day' + (leave.length === 1 ? '' : 's') + ' in sheet'];
+	const parts = [(sheet.tab ? 'Tab "' + sheet.tab + '": ' : '') + leave.length + ' leave day' + (leave.length === 1 ? '' : 's') + ' in sheet'];
 	if (added) parts.push(added + ' added');
 	if (updated) parts.push(updated + ' updated');
 	if (removed) parts.push(removed + ' removed');
@@ -210,7 +260,7 @@ async function syncOne(pool, link, ensureLeaveTypes) {
 	if (waiting) parts.push(waiting + ' waiting for type');
 	const summary = parts.join(', ') + (problems.length ? '. Check: ' + problems.join('; ') : '');
 	await pool.query('UPDATE worksheet_links SET last_sync_at = NOW(), last_result = ? WHERE user_id = ?', [summary, link.user_id]);
-	return { user_id: link.user_id, added, updated, removed, skipped, waiting, problems, summary };
+	return { user_id: link.user_id, tab: sheet.tab, added, updated, removed, skipped, waiting, problems, summary };
 }
 
 // ── "Which leave type?" emails ──
@@ -761,4 +811,4 @@ async function saveBulkForm(pool, body) {
 	} };
 }
 
-module.exports = { entryId, renderBulkForm, saveBulkForm,  renderForm, saveForm,  ensureTables, syncOne, sendTypeQuestions, chooseType, readLeave, parseCsv, csvUrl };
+module.exports = { listTabs, matchTab, resolveSheet, entryId, renderBulkForm, saveBulkForm,  renderForm, saveForm,  ensureTables, syncOne, sendTypeQuestions, chooseType, readLeave, parseCsv, csvUrl };

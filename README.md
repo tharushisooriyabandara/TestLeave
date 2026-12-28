@@ -99,7 +99,7 @@ The daily send runs on Vercel only (`crons` in `vercel.json`). The local server 
 
 ## Worksheet sync
 
-Admins open **Worksheet sync** to link an employee's Google Sheet work log, using the Delivergate template: dates like `2026/01/02` in column A, and `Leave` in the Log-in Time column on leave days. The sheet must be shared as "Anyone with the link can view".
+Admins open **Worksheet sync** to link an employee's Google Sheet work log, using the Delivergate template: dates like `2026/01/02` in column A, and `Leave` in the Log-in Time column on leave days. The sheet must be shared as "Anyone with the link can view". Paste the shared link of the whole spreadsheet: each employee's tab is found by their name (full name, then first name, e.g. a tab called `Tharushi`). A link to one tab (with `gid=` in it) is used as it is.
 
 Every morning (before the leave emails), and whenever an admin clicks **Sync now**, the app reads each linked sheet and:
 
