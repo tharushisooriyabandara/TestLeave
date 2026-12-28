@@ -1801,7 +1801,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			adminEditSharedLink = (links.map(l => l.sheet_url).find(u => u && !/[#?&]gid=\d+/.test(u))) || '';
 			sheet.value = adminEditUserLink ? adminEditUserLink.sheet_url : '';
 			note.innerHTML = adminEditUserLink
-				? escHtml('Last sync: ' + fmtSyncTime(adminEditUserLink.last_sync_at) + (adminEditUserLink.last_result ? ' · ' + adminEditUserLink.last_result : ''))
+				? escHtml('Last sync: ' + fmtSyncTime(adminEditUserLink.last_sync_at) + (adminEditUserLink.last_result ? ' · ' + String(adminEditUserLink.last_result).replace(/^Tab "[^"]*": /, '') : ''))
 				: adminEditSharedLink ? 'Not synced. <a href="#" id="adminEditUseShared">Use the shared spreadsheet link</a>' : 'Not synced.';
 			const use = document.getElementById('adminEditUseShared');
 			if (use) use.onclick = ev => { ev.preventDefault(); sheet.value = adminEditSharedLink; };
@@ -2170,7 +2170,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		}
 		tbody.innerHTML = worksheetLinks.map(l =>
 			'<tr><td><strong>' + escHtml(l.name || l.user_id) + '</strong><br>' + (l.email ? '<span class="sub">' + escHtml(l.email) + '</span>' : l.profile_email ? '<span class="sub">' + escHtml(l.profile_email) + '</span>' : '<span class="ws-noemail">No email yet: add one to their profile in Manage users</span>') + '</td>' +
-						'<td class="result">' + escHtml(fmtSyncTime(l.last_sync_at)) + (l.last_result ? '<br>' + escHtml(l.last_result) : '') + '</td>' +
+						'<td class="result">' + escHtml(fmtSyncTime(l.last_sync_at)) + (l.last_result ? '<br>' + escHtml(String(l.last_result).replace(/^Tab "[^"]*": /, '')) : '') + '</td>' +
 			'<td style="white-space:nowrap;text-align:right;">' +
 			'<button type="button" class="btn-ghost ws-sync" data-id="' + escHtml(l.user_id) + '">Sync now</button> ' +
 			'<button type="button" class="btn-edit ws-edit" data-id="' + escHtml(l.user_id) + '">Edit</button>' +

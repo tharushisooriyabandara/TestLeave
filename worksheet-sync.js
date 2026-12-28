@@ -337,7 +337,7 @@ async function syncOne(pool, link, ensureLeaveTypes, cache) {
 	}
 	const [[{ waiting }]] = await pool.query(
 		"SELECT COUNT(*) AS waiting FROM leave_entries WHERE user_id = ? AND type = 'pending'", [link.user_id]);
-	const parts = [(sheet.tab ? 'Tab "' + sheet.tab + '": ' : '') + leave.length + ' leave day' + (leave.length === 1 ? '' : 's') + ' in sheet'];
+	const parts = [leave.length + ' leave day' + (leave.length === 1 ? '' : 's') + ' in sheet'];
 	if (added) parts.push(added + ' added');
 	if (updated) parts.push(updated + ' updated');
 	if (removed) parts.push(removed + ' removed');
