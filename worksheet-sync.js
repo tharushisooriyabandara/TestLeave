@@ -547,6 +547,130 @@ async function loadBulk(pool, u, s) {
 const doneScreen = (title, summary, note) => '<div class="done"><div class="tick"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>' +
 	'<h2>' + esc(title) + '</h2>' + (summary ? '<p class="sum">' + esc(summary) + '</p>' : '') + '<p class="sub">' + esc(note) + '</p></div>';
 
+/** Browser script for the multi-day form. Pick a leave type first, then its dates; the balance line
+ * counts days left as dates are ticked. Types are disabled only when they can't be used at all. */
+function bulkClient() {
+	var D = window.__D, groupsBox = document.getElementById('groups');
+	var LABEL = { annual: 'Annual', casual: 'Casual', study: 'Study', other: 'Additional' };
+	var years = D.days.map(function (d) { return d.year; }).filter(function (y, i, a) { return a.indexOf(y) === i; });
+	function dayById(id) { for (var i = 0; i < D.days.length; i++) if (D.days[i].id === id) return D.days[i]; }
+	function groups() { return [].slice.call(groupsBox.querySelectorAll('.g')); }
+	function plural(n) { return n + ' day' + (n === 1 ? '' : 's'); }
+	function leftOf(t, y) { var l = D.left[t] && D.left[t][y]; return l === null || l === undefined ? null : l; }
+	function picked(g) {
+		return [].slice.call(g.querySelectorAll('.dchk:checked')).map(function (c) {
+			return { id: c.getAttribute('data-id'), full_or_half: c.closest('.day').querySelector('.dfh').value };
+		});
+	}
+	// A type can't be used at all if no waiting day allows it, or it has no days left and no day can be covered.
+	function unusable(t) {
+		return !D.days.some(function (d) { return d.types.indexOf(t) >= 0 && (d.cover || leftOf(t, d.year) === null || leftOf(t, d.year) > 0); });
+	}
+	function addGroup(checkAll) {
+		var g = document.createElement('div');
+		g.className = 'g';
+		var opts = '<option value="" disabled selected>Choose the leave type…</option>' + ['annual', 'casual', 'study', 'other'].map(function (t) {
+			var none = !D.days.some(function (d) { return d.types.indexOf(t) >= 0; });
+			var off = none || unusable(t);
+			var l = years.length === 1 ? leftOf(t, years[0]) : null;
+			var note = none ? ' (not available)' : l !== null ? ' (' + plural(l) + ' left)' : '';
+			return '<option value="' + t + '"' + (off ? ' disabled' : '') + '>' + LABEL[t] + ' Leave' + note + '</option>';
+		}).join('');
+		g.innerHTML = '<div class="gh"><select class="gt">' + opts + '</select><button type="button" class="gx" title="Remove this leave type">×</button></div>' +
+			'<div class="gl">Dates</div><div class="gd">' + D.days.map(function (d) {
+				return '<div class="day" data-id="' + d.id + '"><label class="chk"><input type="checkbox" class="dchk" data-id="' + d.id + '"' + (checkAll ? ' checked' : '') + '> ' + d.label + '<span class="na"></span></label>' +
+					'<select class="dfh"><option value="full">Full day</option><option value="half">Half day</option>' + (d.cover ? '<option value="covered">Covered</option>' : '') + '</select>' +
+					(d.cover ? '<div class="cv">Covered by: ' + d.cover + '</div>' : '') + '</div>';
+			}).join('') + '</div><div class="gb"></div>' +
+			'<div class="gl">Reason for leave</div><textarea class="gr" rows="2" maxlength="1000" placeholder="e.g. Annual leave – USA trip"></textarea>';
+		g.querySelectorAll('.day').forEach(function (row) { row.querySelector('.dfh').value = dayById(row.getAttribute('data-id')).fh; });
+		g.addEventListener('change', refresh);
+		g.querySelector('.gx').onclick = function () { g.remove(); refresh(); };
+		groupsBox.appendChild(g);
+		refresh();
+	}
+	function need(g) { // balance days a group uses per leave year (covered days use none)
+		var out = {};
+		picked(g).forEach(function (p) {
+			var n = p.full_or_half === 'full' ? 1 : p.full_or_half === 'half' ? 0.5 : 0, y = dayById(p.id).year;
+			out[y] = (out[y] || 0) + n;
+		});
+		return out;
+	}
+	var problem = '';
+	function refresh() {
+		var gs = groups(), owner = {};
+		problem = '';
+		// Days the chosen type can't be used on are unticked and locked.
+		gs.forEach(function (g) {
+			var t = g.querySelector('.gt').value;
+			g.querySelectorAll('.day').forEach(function (row) {
+				var no = !!t && dayById(row.getAttribute('data-id')).types.indexOf(t) < 0, c = row.querySelector('.dchk');
+				if (no) c.checked = false;
+				c.disabled = no;
+				row.querySelector('.na').textContent = no ? ' (' + LABEL[t] + ' not available)' : '';
+			});
+		});
+		gs.forEach(function (g) { picked(g).forEach(function (p) { if (!owner[p.id]) owner[p.id] = g; }); });
+		gs.forEach(function (g) {
+			g.querySelector('.gx').style.visibility = gs.length > 1 ? 'visible' : 'hidden';
+			// A day ticked in another group is hidden here; each day belongs to one leave type.
+			g.querySelectorAll('.day').forEach(function (row) {
+				var id = row.getAttribute('data-id'), mine = owner[id] === g || !owner[id];
+				row.style.display = mine ? '' : 'none';
+				var on = row.querySelector('.dchk').checked;
+				row.querySelector('.dfh').disabled = !on;
+				row.classList.toggle('off', !on);
+			});
+			// Balance line: days left of this type against what all groups of this type have ticked.
+			var t = g.querySelector('.gt').value, box = g.querySelector('.gb'), text = '', over = false;
+			if (!t && picked(g).length) problem = problem || 'Choose the leave type for the ticked days.';
+			if (t && D.left[t]) {
+				var total = {};
+				gs.forEach(function (o) { if (o.querySelector('.gt').value === t) { var n = need(o); for (var y in n) total[y] = (total[y] || 0) + n[y]; } });
+				var ys = years.filter(function (y) { return leftOf(t, y) !== null; });
+				text = ys.map(function (y) {
+					var l = leftOf(t, y), n = total[y] || 0;
+					if (n > l + 1e-9) over = true;
+					return LABEL[t] + ' Leave: ' + plural(l) + ' left · ' + plural(n) + ' chosen';
+				}).join('<br>');
+				if (over) {
+					text += '<br>Too many days chosen. Untick some, mark them Half day or Covered, or add another leave type for them.';
+					problem = problem || 'Too many ' + LABEL[t] + ' Leave days chosen.';
+				}
+			}
+			box.innerHTML = text;
+			box.className = 'gb' + (over ? ' over' : '');
+		});
+		var assigned = Object.keys(owner).length;
+		document.getElementById('count').textContent = assigned + ' of ' + D.days.length + ' day' + (D.days.length === 1 ? '' : 's') + ' chosen' +
+			(assigned < D.days.length ? ' · the rest stay waiting' : '');
+		document.getElementById('addGroup').style.display = assigned < D.days.length ? '' : 'none';
+	}
+	document.getElementById('addGroup').onclick = function () { addGroup(false); };
+	addGroup(D.days.length === 1);
+	document.getElementById('f').onsubmit = function (ev) {
+		ev.preventDefault();
+		var msg = document.getElementById('msg'), btn = document.getElementById('save');
+		var body = groups().map(function (g) { return { type: g.querySelector('.gt').value, reason: g.querySelector('.gr').value, days: picked(g) }; })
+			.filter(function (x) { return x.days.length; });
+		var err = problem || (!body.length ? 'Choose a leave type and tick its dates.' : '');
+		if (err) { msg.textContent = err; msg.className = 'msg err'; return; }
+		btn.disabled = true; msg.className = 'msg';
+		fetch('save-bulk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ u: D.u, s: D.s, groups: body }) })
+			.then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+			.then(function (x) {
+				if (!x.ok) { msg.textContent = x.j.message; msg.className = 'msg err'; btn.disabled = false; return; }
+				var card = document.querySelector('.card');
+				card.innerHTML = '<div class="done"><div class="tick"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>' +
+					'<h2>Thank you for your response</h2><p class="sum" style="white-space:pre-line"></p><p class="sub"></p></div>';
+				card.querySelector('.sum').textContent = x.j.summary;
+				card.querySelector('.sub').textContent = x.j.note;
+			})
+			.catch(function () { msg.textContent = 'Could not save. Check your connection and try again.'; msg.className = 'msg err'; btn.disabled = false; });
+	};
+}
+
 /** GET: all of the person's leave days still waiting for details, in one form. Days can be split
  * across leave types: each group has its own type, dates and reason. */
 async function renderBulkForm(pool, { u, s }) {
@@ -576,8 +700,9 @@ async function renderBulkForm(pool, { u, s }) {
 		'.gx{border:0;background:none;color:#b91c1c;font-size:22px;cursor:pointer;padding:0 4px;line-height:1}.gl{font-weight:600;color:#003366;font-size:13px;margin:12px 0 6px}' +
 		'.gd{border:1px solid #e5e7eb;border-radius:8px;padding:2px 12px;background:#fff}.day{display:grid;grid-template-columns:1fr 120px;gap:4px 10px;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9}' +
 		'.day:last-child{border-bottom:0}.chk{display:flex;align-items:center;gap:8px;margin:0;color:#1f2937;font-weight:600}.chk input{width:auto;margin:0}.day .cv{grid-column:1/3;font-size:12px;color:#6b7280}' +
+		'.na{font-weight:400;font-size:12px;color:#9ca3af}.gb{font-size:13px;color:#166534;margin-top:8px}.gb:empty{display:none}.gb.over{color:#b91c1c}' +
 		'.day.off .chk{color:#9ca3af}.cnt{font-size:13px;color:#6b7280;margin-left:6px}.ghost{margin-top:2px}</style>' +
-		'<script>window.__D=' + data + ';</script><script>' + "\n(function () {\n\tvar D = window.__D, groupsBox = document.getElementById('groups');\n\tvar LABEL = { annual: 'Annual', casual: 'Casual', study: 'Study', other: 'Additional' };\n\tfunction dayById(id) { for (var i = 0; i < D.days.length; i++) if (D.days[i].id === id) return D.days[i]; }\n\tfunction groups() { return [].slice.call(groupsBox.querySelectorAll('.g')); }\n\tfunction picked(g) {\n\t\treturn [].slice.call(g.querySelectorAll('.dchk:checked')).map(function (c) {\n\t\t\treturn { id: c.getAttribute('data-id'), full_or_half: c.closest('.day').querySelector('.dfh').value };\n\t\t});\n\t}\n\tfunction addGroup(checkAll) {\n\t\tvar g = document.createElement('div');\n\t\tg.className = 'g';\n\t\tvar opts = '<option value=\"\" disabled selected>Choose the leave type…</option>' + ['annual', 'casual', 'study', 'other'].map(function (t) {\n\t\t\tvar off = !D.days.some(function (d) { return d.types.indexOf(t) >= 0; });\n\t\t\treturn '<option value=\"' + t + '\"' + (off ? ' disabled data-off=\"always\"' : '') + '>' + LABEL[t] + ' Leave' + (off ? ' (not available)' : '') + '</option>';\n\t\t}).join('');\n\t\tg.innerHTML = '<div class=\"gh\"><select class=\"gt\">' + opts + '</select><button type=\"button\" class=\"gx\" title=\"Remove this leave type\">×</button></div>' +\n\t\t\t'<div class=\"gl\">Dates</div><div class=\"gd\">' + D.days.map(function (d) {\n\t\t\t\treturn '<div class=\"day\" data-id=\"' + d.id + '\"><label class=\"chk\"><input type=\"checkbox\" class=\"dchk\" data-id=\"' + d.id + '\"' + (checkAll ? ' checked' : '') + '> ' + d.label + '</label>' +\n\t\t\t\t\t'<select class=\"dfh\"><option value=\"full\">Full day</option><option value=\"half\">Half day</option>' + (d.cover ? '<option value=\"covered\">Covered</option>' : '') + '</select>' +\n\t\t\t\t\t(d.cover ? '<div class=\"cv\">Covered by: ' + d.cover + '</div>' : '') + '</div>';\n\t\t\t}).join('') + '</div>' +\n\t\t\t'<div class=\"gl\">Reason for leave</div><textarea class=\"gr\" rows=\"2\" maxlength=\"1000\" placeholder=\"e.g. Annual leave – USA trip\"></textarea>';\n\t\tg.querySelectorAll('.day').forEach(function (row) { row.querySelector('.dfh').value = dayById(row.getAttribute('data-id')).fh; });\n\t\tg.addEventListener('change', refresh);\n\t\tg.querySelector('.gx').onclick = function () { g.remove(); refresh(); };\n\t\tgroupsBox.appendChild(g);\n\t\trefresh();\n\t}\n\tfunction need(g, t) { // days of balance this group would use per leave year, if it were type t\n\t\tvar out = {};\n\t\tpicked(g).forEach(function (p) {\n\t\t\tvar n = p.full_or_half === 'full' ? 1 : p.full_or_half === 'half' ? 0.5 : 0, y = dayById(p.id).year;\n\t\t\tout[y] = (out[y] || 0) + n;\n\t\t});\n\t\treturn out;\n\t}\n\tfunction refresh() {\n\t\tvar gs = groups(), owner = {};\n\t\tgs.forEach(function (g) { picked(g).forEach(function (p) { if (!owner[p.id]) owner[p.id] = g; }); });\n\t\tgs.forEach(function (g, i) {\n\t\t\tg.querySelector('.gx').style.visibility = gs.length > 1 ? 'visible' : 'hidden';\n\t\t\t// A day ticked in another group is hidden here; each day belongs to one leave type.\n\t\t\tg.querySelectorAll('.day').forEach(function (row) {\n\t\t\t\tvar id = row.getAttribute('data-id'), mine = owner[id] === g || !owner[id];\n\t\t\t\trow.style.display = mine ? '' : 'none';\n\t\t\t\tvar on = row.querySelector('.dchk').checked;\n\t\t\t\trow.querySelector('.dfh').disabled = !on;\n\t\t\t\trow.classList.toggle('off', !on);\n\t\t\t});\n\t\t\tvar sel = g.querySelector('.gt');\n\t\t\t[].forEach.call(sel.options, function (o) {\n\t\t\t\tif (!o.value || o.getAttribute('data-off') === 'always') return;\n\t\t\t\tvar t = o.value, ok = picked(g).every(function (p) { return dayById(p.id).types.indexOf(t) >= 0; });\n\t\t\t\tif (ok && D.left[t]) {\n\t\t\t\t\tvar total = need(g, t);\n\t\t\t\t\tgs.forEach(function (o2) { if (o2 !== g && o2.querySelector('.gt').value === t) { var n2 = need(o2, t); for (var y in n2) total[y] = (total[y] || 0) + n2[y]; } });\n\t\t\t\t\tfor (var y in total) { var l = D.left[t][y]; if (l !== null && l !== undefined && total[y] > l + 1e-9) ok = false; }\n\t\t\t\t}\n\t\t\t\to.disabled = !ok;\n\t\t\t});\n\t\t\tif (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = '';\n\t\t});\n\t\tvar assigned = Object.keys(owner).length;\n\t\tdocument.getElementById('count').textContent = assigned + ' of ' + D.days.length + ' day' + (D.days.length === 1 ? '' : 's') + ' chosen' +\n\t\t\t(assigned < D.days.length ? ' · the rest stay waiting' : '');\n\t\tdocument.getElementById('addGroup').style.display = assigned < D.days.length ? '' : 'none';\n\t}\n\tdocument.getElementById('addGroup').onclick = function () { addGroup(false); };\n\taddGroup(true);\n\tdocument.getElementById('f').onsubmit = function (ev) {\n\t\tev.preventDefault();\n\t\tvar msg = document.getElementById('msg'), btn = document.getElementById('save');\n\t\tvar body = groups().map(function (g) { return { type: g.querySelector('.gt').value, reason: g.querySelector('.gr').value, days: picked(g) }; })\n\t\t\t.filter(function (x) { return x.days.length; });\n\t\tbtn.disabled = true; msg.className = 'msg';\n\t\tfetch('save-bulk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ u: D.u, s: D.s, groups: body }) })\n\t\t\t.then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })\n\t\t\t.then(function (x) {\n\t\t\t\tif (!x.ok) { msg.textContent = x.j.message; msg.className = 'msg err'; btn.disabled = false; return; }\n\t\t\t\tvar card = document.querySelector('.card');\n\t\t\t\tcard.innerHTML = '<div class=\"done\"><div class=\"tick\"><svg viewBox=\"0 0 52 52\"><circle cx=\"26\" cy=\"26\" r=\"24\"/><path d=\"M15 27l7 7 15-16\"/></svg></div>' +\n\t\t\t\t\t'<h2>Thank you for your response</h2><p class=\"sum\" style=\"white-space:pre-line\"></p><p class=\"sub\"></p></div>';\n\t\t\t\tcard.querySelector('.sum').textContent = x.j.summary;\n\t\t\t\tcard.querySelector('.sub').textContent = x.j.note;\n\t\t\t})\n\t\t\t.catch(function () { msg.textContent = 'Could not save. Check your connection and try again.'; msg.className = 'msg err'; btn.disabled = false; });\n\t};\n})();" + '</script>');
+		'<script>window.__D=' + data + ';</script><script>(' + bulkClient.toString() + ')();</script>');
 }
 
 /** POST from the multi-day form: groups of days, each with one type and reason; each day keeps its own full/half/covered. */
