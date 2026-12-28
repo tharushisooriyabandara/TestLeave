@@ -59,3 +59,13 @@ CREATE TABLE IF NOT EXISTS company_holidays (
 -- Skip this if you are importing existing users from Supabase instead.
 INSERT IGNORE INTO leave_profiles (id, name, pin, join_date, role)
 VALUES ('prof_admin', 'Administrator', '0000', '2025-03-03', 'admin');
+
+-- ── Daily leave emails (admin picks who gets one, and whose leave it lists) ──
+CREATE TABLE IF NOT EXISTS leave_email_recipients (
+	id         VARCHAR(64)  NOT NULL,
+	name       VARCHAR(120) NOT NULL,
+	email      VARCHAR(190) NOT NULL,
+	user_ids   JSON         NULL,                        -- employees whose leave this person gets
+	created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	PRIMARY KEY (id)
+) ENGINE=InnoDB;

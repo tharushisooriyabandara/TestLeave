@@ -218,6 +218,21 @@
 		.hol-admin-form .hol-name-row { flex: 1 1 220px; }
 		#companyHolidaysTable td { padding: 0.45rem; border-bottom: 1px solid #eee; }
 		#companyHolidaysTable tr.past td { color: #999; }
+		/* Leave emails (admin) */
+		.mail-warn { background: #fff7e6; border: 1px solid #f5c26b; color: #7a4b00; border-radius: 6px; padding: 0.6rem 0.75rem; font-size: 0.85rem; margin-bottom: 0.75rem; }
+		.mail-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 0.75rem; margin-bottom: 0.5rem; }
+		.mail-form .form-row { margin: 0; }
+		.mail-form .form-row input, .mail-form .form-row select { max-width: none; width: 100%; }
+		@media (max-width: 600px) { .mail-form { grid-template-columns: 1fr; } }
+		.mail-people-head { display: flex; align-items: center; justify-content: space-between; margin: 0.5rem 0 0.35rem; font-weight: 600; color: var(--primary); font-size: 0.9rem; }
+		.mail-people-head button { font-size: 0.8rem; }
+		.mail-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.25rem 0.75rem; max-height: 180px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; }
+		.mail-people label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; cursor: pointer; font-weight: 400; color: inherit; margin: 0; }
+		.mail-people input { width: auto; margin: 0; }
+		#leaveEmailsTable { width: 100%; border-collapse: collapse; font-size: 0.875rem; margin-top: 0.75rem; }
+		#leaveEmailsTable th { text-align: left; padding: 0.5rem; background: var(--primary-light); border-bottom: 1px solid var(--border); }
+		#leaveEmailsTable td { padding: 0.45rem 0.5rem; border-bottom: 1px solid #eee; vertical-align: top; }
+		#leaveEmailsTable td.people { color: #444; }
 		.cal-hol-dots i.merc, .cal-legend i.merc { background: #c62828; }
 		.cal-legend i.poya, .cal-legend i.merc { border-radius: 50%; }
 		.cal-large .cal-hol-dots { display: none; }
@@ -391,6 +406,40 @@
 	</div>
 </div>
 
+<div id="leaveEmailsModal" class="modal-overlay" aria-hidden="true">
+	<div class="modal-card modal-wide">
+		<h3>Leave emails</h3>
+		<p class="sub" style="margin-top:-0.5rem;">Only the people added here get an email. Every morning at 8:00 AM each one gets that day's leave and covering details for the employees you tick for them. On a day with nothing to report, no email is sent.</p>
+		<div class="mail-warn" id="leaveEmailsWarn" style="display:none;">Email sending isn't set up on the server yet. You can still add recipients now. Emails start once <code>SMTP_HOST</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code> and <code>MAIL_FROM</code> are added to the server's environment variables.</div>
+		<input type="hidden" id="leaveEmailEditId" value="">
+		<div class="mail-form">
+			<div class="form-row">
+				<label for="leaveEmailUser">Send to</label>
+				<select id="leaveEmailUser"></select>
+			</div>
+			<div class="form-row">
+				<label for="leaveEmailAddress">Email address</label>
+				<input type="email" id="leaveEmailAddress" maxlength="190" placeholder="name@delivergate.com">
+			</div>
+		</div>
+		<div class="mail-people-head">
+			<span>Include leave of</span>
+			<span><button type="button" class="btn-ghost" id="leaveEmailAllBtn">Select all</button> <button type="button" class="btn-ghost" id="leaveEmailNoneBtn">Clear</button></span>
+		</div>
+		<div class="mail-people" id="leaveEmailPeople"></div>
+		<button type="button" class="btn btn-primary" id="leaveEmailSaveBtn">Add recipient</button>
+		<button type="button" class="btn-ghost" id="leaveEmailCancelEditBtn" style="display:none;">Cancel edit</button>
+		<table id="leaveEmailsTable">
+			<thead><tr><th>Recipient</th><th>Gets leave of</th><th></th></tr></thead>
+			<tbody id="leaveEmailsTableBody"><tr><td colspan="3" class="sub">Loading…</td></tr></tbody>
+		</table>
+		<div class="modal-actions">
+			<button type="button" class="btn btn-ghost" id="leaveEmailSendAllBtn">Send today's emails now</button>
+			<button type="button" class="btn btn-ghost" id="leaveEmailsCloseBtn">Close</button>
+		</div>
+	</div>
+</div>
+
 <div id="manageCareerModal" class="modal-overlay" aria-hidden="true">
 	<div class="modal-card modal-wide">
 		<h3>Career timeline — <span id="manageCareerForName">—</span></h3>
@@ -518,6 +567,7 @@
 		<button type="button" class="btn-ghost" id="editProfileBtn">Reset Profile</button>
 		<button type="button" class="btn-ghost" id="manageLeaveYearsBtn" style="display:none;">Leave years</button>
 		<button type="button" class="btn-ghost" id="companyHolidaysBtn" style="display:none;">Company holidays</button>
+		<button type="button" class="btn-ghost" id="leaveEmailsBtn" style="display:none;">Leave emails</button>
 		<button type="button" class="btn-ghost" id="adminUsersBtn" style="display:none;">Manage users</button>
 		<button type="button" class="btn-ghost" id="logoutBtn">Switch user</button>
 	</div>
@@ -795,6 +845,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		if (usersBtn) usersBtn.style.display = adm ? 'inline-block' : 'none';
 		const holBtn = document.getElementById('companyHolidaysBtn');
 		if (holBtn) holBtn.style.display = adm ? 'inline-block' : 'none';
+		const mailBtn = document.getElementById('leaveEmailsBtn');
+		if (mailBtn) mailBtn.style.display = adm ? 'inline-block' : 'none';
 		const leaveYearsBtn = document.getElementById('manageLeaveYearsBtn');
 		if (leaveYearsBtn) leaveYearsBtn.style.display = adm ? 'inline-block' : 'none';
 		const badge = document.getElementById('adminBadge');
@@ -1677,6 +1729,156 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		} catch (err) {
 			showToast('Save failed: ' + err.message, true);
 		}
+		btn.disabled = false;
+	}
+
+	// ── Leave emails (admin) ───────────────────────────────────────
+	// Each recipient gets a daily email listing leave and covering of the employees picked for them.
+	let leaveEmailRecipients = [];
+	let leaveEmailProfiles = [];
+
+	async function openLeaveEmailsModal(open) {
+		const m = document.getElementById('leaveEmailsModal');
+		if (!m) return;
+		m.classList.toggle('open', !!open);
+		m.setAttribute('aria-hidden', open ? 'false' : 'true');
+		if (!open) return;
+		try {
+			leaveEmailProfiles = (await fetchAllProfiles()).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+		} catch (err) {
+			leaveEmailProfiles = [];
+			showToast('Could not load users: ' + err.message, true);
+		}
+		document.getElementById('leaveEmailUser').innerHTML = '<option value="">Choose a user…</option>' +
+			leaveEmailProfiles.map(p => '<option value="' + escHtml(p.id) + '">' + escHtml(p.name) + '</option>').join('');
+		document.getElementById('leaveEmailPeople').innerHTML = leaveEmailProfiles.map(p =>
+			'<label><input type="checkbox" value="' + escHtml(p.id) + '"> ' + escHtml(p.name) + '</label>').join('') ||
+			'<span class="sub">No users yet.</span>';
+		clearLeaveEmailForm();
+		await refreshLeaveEmailsList();
+	}
+
+	function leaveEmailChecks() { return Array.from(document.querySelectorAll('#leaveEmailPeople input[type=checkbox]')); }
+
+	function clearLeaveEmailForm() {
+		document.getElementById('leaveEmailEditId').value = '';
+		document.getElementById('leaveEmailUser').value = '';
+		document.getElementById('leaveEmailAddress').value = '';
+		leaveEmailChecks().forEach(c => { c.checked = false; });
+		document.getElementById('leaveEmailSaveBtn').textContent = 'Add recipient';
+		document.getElementById('leaveEmailCancelEditBtn').style.display = 'none';
+	}
+
+	function leaveEmailProfileName(id) {
+		const p = leaveEmailProfiles.find(x => x.id === id);
+		return p ? p.name : null;
+	}
+
+	async function refreshLeaveEmailsList() {
+		const tbody = document.getElementById('leaveEmailsTableBody');
+		tbody.innerHTML = '<tr><td colspan="3" class="sub">Loading…</td></tr>';
+		let data;
+		try {
+			data = await apiFetch('/email-recipients', { method: 'GET' });
+		} catch (err) {
+			tbody.innerHTML = '<tr><td colspan="3" class="sub">Could not load recipients: ' + escHtml(err.message) + '</td></tr>';
+			return;
+		}
+		leaveEmailRecipients = (data && data.recipients) || [];
+		document.getElementById('leaveEmailsWarn').style.display = data && data.configured ? 'none' : '';
+		document.getElementById('leaveEmailSendAllBtn').disabled = !leaveEmailRecipients.length;
+		if (!leaveEmailRecipients.length) {
+			tbody.innerHTML = '<tr><td colspan="3" class="sub">No one gets leave emails yet. Add a recipient above.</td></tr>';
+			return;
+		}
+		tbody.innerHTML = leaveEmailRecipients.map(r => {
+			const names = (r.user_ids || []).map(leaveEmailProfileName).filter(Boolean);
+			return '<tr><td><strong>' + escHtml(r.name) + '</strong><br><span class="sub">' + escHtml(r.email) + '</span></td>' +
+				'<td class="people">' + (names.length ? escHtml(names.join(', ')) : '<span class="sub">No one picked</span>') + '</td>' +
+				'<td style="white-space:nowrap;text-align:right;">' +
+				'<button type="button" class="btn-ghost mail-send" data-id="' + escHtml(r.id) + '">Send now</button> ' +
+				'<button type="button" class="btn-edit mail-edit" data-id="' + escHtml(r.id) + '">Edit</button>' +
+				'<button type="button" class="btn-danger mail-delete" data-id="' + escHtml(r.id) + '">Delete</button></td></tr>';
+		}).join('');
+		const byId = btn => leaveEmailRecipients.find(r => r.id === btn.getAttribute('data-id'));
+		tbody.querySelectorAll('.mail-edit').forEach(btn => {
+			btn.onclick = () => {
+				const r = byId(btn);
+				if (!r) return;
+				document.getElementById('leaveEmailEditId').value = r.id;
+				const match = leaveEmailProfiles.find(p => p.name === r.name);
+				document.getElementById('leaveEmailUser').value = match ? match.id : '';
+				document.getElementById('leaveEmailAddress').value = r.email;
+				const ids = new Set(r.user_ids || []);
+				leaveEmailChecks().forEach(c => { c.checked = ids.has(c.value); });
+				document.getElementById('leaveEmailSaveBtn').textContent = 'Update recipient';
+				document.getElementById('leaveEmailCancelEditBtn').style.display = 'inline-block';
+				document.getElementById('leaveEmailAddress').focus();
+			};
+		});
+		tbody.querySelectorAll('.mail-delete').forEach(btn => {
+			btn.onclick = async () => {
+				const r = byId(btn);
+				if (!r || !confirm('Stop sending leave emails to ' + r.name + ' (' + r.email + ')?')) return;
+				try {
+					await apiFetch('/email-recipients/' + encodeURIComponent(r.id), { method: 'DELETE' });
+					showToast('Recipient removed.');
+					if (document.getElementById('leaveEmailEditId').value === r.id) clearLeaveEmailForm();
+					await refreshLeaveEmailsList();
+				} catch (err) {
+					showToast('Delete failed: ' + err.message, true);
+				}
+			};
+		});
+		tbody.querySelectorAll('.mail-send').forEach(btn => {
+			btn.onclick = () => sendLeaveEmailsNow(btn, btn.getAttribute('data-id'));
+		});
+	}
+
+	async function saveLeaveEmailRecipient() {
+		const id = document.getElementById('leaveEmailEditId').value;
+		const userId = document.getElementById('leaveEmailUser').value;
+		const email = document.getElementById('leaveEmailAddress').value.trim();
+		const userIds = leaveEmailChecks().filter(c => c.checked).map(c => c.value);
+		const name = leaveEmailProfileName(userId);
+		if (!name) { showToast('Choose who gets the email.', true); return; }
+		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('Enter a valid email address.', true); return; }
+		if (!userIds.length) { showToast('Tick at least one employee whose leave they should get.', true); return; }
+		const btn = document.getElementById('leaveEmailSaveBtn');
+		btn.disabled = true;
+		try {
+			if (id) {
+				await apiFetch('/email-recipients/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ name, email, user_ids: userIds }) });
+				showToast('Recipient updated.');
+			} else {
+				const newId = 'mail_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+				await apiFetch('/email-recipients', { method: 'POST', body: JSON.stringify({ id: newId, name, email, user_ids: userIds }) });
+				showToast('Recipient added.');
+			}
+			clearLeaveEmailForm();
+			await refreshLeaveEmailsList();
+		} catch (err) {
+			showToast('Save failed: ' + err.message, true);
+		}
+		btn.disabled = false;
+	}
+
+	/** Sends today's email now (to one recipient, or everyone), even if there is nothing to report. */
+	async function sendLeaveEmailsNow(btn, id) {
+		btn.disabled = true;
+		const label = btn.textContent;
+		btn.textContent = 'Sending…';
+		try {
+			const res = await apiFetch('/leave-email/send', { method: 'POST', body: JSON.stringify(id ? { id } : {}) });
+			const results = (res && res.results) || [];
+			const sent = results.filter(r => r.status === 'sent').length;
+			const failed = results.filter(r => r.status === 'failed');
+			if (failed.length) showToast('Sent ' + sent + ', failed ' + failed.length + ': ' + failed[0].reason, true);
+			else showToast(sent === 1 ? 'Email sent.' : sent + ' emails sent.');
+		} catch (err) {
+			showToast('Could not send: ' + err.message, true);
+		}
+		btn.textContent = label;
 		btn.disabled = false;
 	}
 
@@ -3475,6 +3677,16 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 
 		document.getElementById('adminUsersBtn').onclick = () => openAdminUsersModal(true);
 		document.getElementById('companyHolidaysBtn').onclick = () => openCompanyHolidaysModal(true);
+		document.getElementById('leaveEmailsBtn').onclick = () => openLeaveEmailsModal(true);
+		document.getElementById('leaveEmailsCloseBtn').onclick = () => openLeaveEmailsModal(false);
+		document.getElementById('leaveEmailSaveBtn').onclick = saveLeaveEmailRecipient;
+		document.getElementById('leaveEmailCancelEditBtn').onclick = clearLeaveEmailForm;
+		document.getElementById('leaveEmailAllBtn').onclick = () => leaveEmailChecks().forEach(c => { c.checked = true; });
+		document.getElementById('leaveEmailNoneBtn').onclick = () => leaveEmailChecks().forEach(c => { c.checked = false; });
+		document.getElementById('leaveEmailSendAllBtn').onclick = function() { sendLeaveEmailsNow(this, null); };
+		document.getElementById('leaveEmailsModal').addEventListener('click', function(ev) {
+			if (ev.target === this) openLeaveEmailsModal(false);
+		});
 		document.getElementById('companyHolidaysCloseBtn').onclick = () => openCompanyHolidaysModal(false);
 		document.getElementById('companyHolidaySaveBtn').onclick = saveCompanyHoliday;
 		document.getElementById('companyHolidayCancelEditBtn').onclick = clearCompanyHolidayForm;

@@ -211,6 +211,80 @@ app.delete('/api/holidays/:id', async (req, res) => {
 	res.status(204).end();
 });
 
+// ── Daily leave emails (admin picks who gets one, and whose leave it lists) ──
+const { emailConfigured, sendLeaveEmails } = require('./leave-email');
+const RECIPIENT_FIELDS = ['id', 'name', 'email', 'user_ids'];
+
+let recipientsTableReady = null;
+function ensureRecipientsTable() {
+	if (!recipientsTableReady) {
+		recipientsTableReady = pool.query(
+			'CREATE TABLE IF NOT EXISTS leave_email_recipients (' +
+			'  id         VARCHAR(64)  NOT NULL,' +
+			'  name       VARCHAR(120) NOT NULL,' +
+			'  email      VARCHAR(190) NOT NULL,' +
+			'  user_ids   JSON         NULL,' +
+			'  created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,' +
+			'  PRIMARY KEY (id)' +
+			') ENGINE=InnoDB'
+		).catch(err => { recipientsTableReady = null; throw err; });
+	}
+	return recipientsTableReady;
+}
+for (const path of ['/api/email-recipients', '/api/leave-email', '/api/cron/leave-email']) {
+	app.use(path, async (req, res, next) => {
+		try { await ensureRecipientsTable(); next(); } catch (err) { next(err); }
+	});
+}
+
+function pickRecipient(body, fields) {
+	const row = {};
+	for (const f of fields) {
+		if (!body || body[f] === undefined) continue;
+		row[f] = f === 'user_ids' ? JSON.stringify(Array.isArray(body[f]) ? body[f].map(String) : []) : String(body[f]).trim();
+	}
+	if (row.email !== undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) throw badRequest('Enter a valid email address');
+	return row;
+}
+
+app.get('/api/email-recipients', async (req, res) => {
+	const [rows] = await pool.query('SELECT id, name, email, user_ids FROM leave_email_recipients ORDER BY name');
+	rows.forEach(r => { r.user_ids = parseJsonColumn(r.user_ids); });
+	res.json({ configured: emailConfigured(), recipients: rows });
+});
+
+app.post('/api/email-recipients', async (req, res) => {
+	const row = pickRecipient(req.body, RECIPIENT_FIELDS);
+	if (!row.id || !row.name || !row.email) throw badRequest('id, name and email are required');
+	await pool.query('INSERT INTO leave_email_recipients SET ?', [row]);
+	res.status(201).json({ id: row.id });
+});
+
+app.patch('/api/email-recipients/:id', async (req, res) => {
+	const patch = pickRecipient(req.body, RECIPIENT_FIELDS.filter(f => f !== 'id'));
+	if (!Object.keys(patch).length) throw badRequest('Nothing to update');
+	await pool.query('UPDATE leave_email_recipients SET ? WHERE id = ?', [patch, req.params.id]);
+	res.json({ id: req.params.id });
+});
+
+app.delete('/api/email-recipients/:id', async (req, res) => {
+	await pool.query('DELETE FROM leave_email_recipients WHERE id = ?', [req.params.id]);
+	res.status(204).end();
+});
+
+// Admin "Send now": sends today's email even when there is nothing to report, so it can be tested.
+app.post('/api/leave-email/send', async (req, res) => {
+	const onlyId = req.body && req.body.id ? String(req.body.id) : null;
+	res.json(await sendLeaveEmails(pool, { onlyId, sendEmpty: true }));
+});
+
+// Vercel cron (vercel.json), every morning. Vercel sends "Authorization: Bearer <CRON_SECRET>".
+app.get('/api/cron/leave-email', async (req, res) => {
+	const secret = process.env.CRON_SECRET;
+	if (secret && req.get('authorization') !== 'Bearer ' + secret) return res.status(401).json({ message: 'Unauthorized' });
+	res.json(await sendLeaveEmails(pool));
+});
+
 // The page shows `message` in its toasts, and matches "duplicate" to spot a taken PIN.
 app.use((err, req, res, next) => {
 	const status = err.status || (err.code === 'ER_DUP_ENTRY' ? 409 : err.sqlMessage ? 400 : 500);

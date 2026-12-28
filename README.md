@@ -81,6 +81,22 @@ Vercel serves `index.html` as a static page and runs the API in `api/index.js` (
 
 Never commit `.env`: it holds the database password, and `.gitignore` already excludes it.
 
+## Daily leave emails
+
+Admins open **Leave emails** to choose who gets an email, and whose leave each person sees. Only the people added there get one. Every morning at 8:00 AM Sri Lanka time, each recipient gets that day's leave and covering details for their picked employees. On a day with nothing to report, no email is sent. **Send now** sends today's email straight away, even if it's empty, so you can test it.
+
+To turn on sending, add these environment variables (`.env` locally; **Project Settings → Environment Variables** on Vercel, then redeploy):
+
+| Variable | Value |
+|---|---|
+| `SMTP_HOST` | Your mail server, e.g. `smtp.gmail.com` or `smtp.office365.com` |
+| `SMTP_PORT` | `587` (or `465` with `SMTP_SECURE=true`) |
+| `SMTP_USER` / `SMTP_PASS` | The sending mailbox and its password. Gmail needs an app password. |
+| `MAIL_FROM` | Sender shown on the email, e.g. `Delivergate Leave Logs <leave@delivergate.com>` |
+| `CRON_SECRET` | Any long random string. Vercel's daily job sends it, so no one else can trigger the emails. |
+
+The daily send runs on Vercel only (`crons` in `vercel.json`). The local server doesn't send on a schedule, but **Send now** works there too.
+
 ## Security
 
 PINs are checked in the browser, and the API has no login of its own. Anyone who can reach the server can read or change every record, including the PINs shown in the admin user list. Only run the server where it's reachable by people you trust, such as the office network or a VPN.
