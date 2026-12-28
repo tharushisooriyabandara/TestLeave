@@ -78,10 +78,13 @@ const isTime = s => /^\d{1,2}[.:]\d{2}\s*[AP]M$/i.test(String(s || '').trim());
 /**
  * A cell is a leave note when any line in it contains the word "leave" or "leaves" ("Leave", "On leave",
  * "Half day leave", "Sick leave", ...). A line that also mentions "cover" is skipped: it is a
- * covering day's task note ("Covered full day for Dec 21 leave", "04/20 leave cover").
+ * covering day's task note ("Covered full day for Dec 21 leave", "04/20 leave cover"), and so is
+ * a power outage / power cut ("Power Outage Leave").
  */
+// Power outages / power cuts are not leave, even when written as "Power Outage Leave".
+const POWER_CUT = /power[\s-]*(outage|cut|failure)|powercut/i;
 function isLeaveNote(cell) {
-	return String(cell || '').split(/\n/).some(line => /\bleaves?\b/i.test(line) && !/cover/i.test(line));
+	return String(cell || '').split(/\n/).some(line => /\bleaves?\b/i.test(line) && !/cover/i.test(line) && !POWER_CUT.test(line));
 }
 const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 const pad = n => String(n).padStart(2, '0');
@@ -141,7 +144,7 @@ function readLeave(rows) {
 		const note = isLeaveNote(login) ? login : r.slice(2).map(String).find(isLeaveNote);
 		if (!note) continue;
 		// "half day" / "full day" in the note decides; otherwise work times in the row mean a half day.
-		const leaveLine = note.split('\n').find(line => /\bleaves?\b/i.test(line) && !/cover/i.test(line)) || note;
+		const leaveLine = note.split('\n').find(line => /\bleaves?\b/i.test(line) && !/cover/i.test(line) && !POWER_CUT.test(line)) || note;
 		const half = /half/i.test(leaveLine) ? true : /full/i.test(leaveLine) ? false : workTimes;
 		const { covers, unreadable } = parseCovers(note, date);
 		if (unreadable) problems.push(date + ': cover note not understood ("' + note.replace(/\s+/g, ' ').trim() + '")');
