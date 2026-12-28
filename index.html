@@ -1785,7 +1785,14 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			return;
 		}
 		leaveEmailRecipients = (data && data.recipients) || [];
-		document.getElementById('leaveEmailsWarn').style.display = data && data.configured ? 'none' : '';
+		const warn = document.getElementById('leaveEmailsWarn');
+		warn.style.display = data && data.configured ? 'none' : '';
+		if (data && !data.configured) {
+			const missing = (data.missing && data.missing.length ? data.missing : ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS']);
+			warn.innerHTML = 'Email sending isn\'t set up on the server yet. The server can\'t see: ' +
+				missing.map(k => '<code>' + escHtml(k) + '</code>').join(', ') +
+				'. Add them in Vercel → Settings → Environment Variables (tick <strong>Production</strong>), then redeploy. You can still add recipients now.';
+		}
 		document.getElementById('leaveEmailSendAllBtn').disabled = !leaveEmailRecipients.length;
 		if (!leaveEmailRecipients.length) {
 			tbody.innerHTML = '<tr><td colspan="3" class="sub">No one gets leave emails yet. Add a recipient above.</td></tr>';

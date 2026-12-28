@@ -212,7 +212,7 @@ app.delete('/api/holidays/:id', async (req, res) => {
 });
 
 // ── Daily leave emails (admin picks who gets one, and whose leave it lists) ──
-const { emailConfigured, sendLeaveEmails } = require('./leave-email');
+const { emailConfigured, missingEmailSettings, sendLeaveEmails } = require('./leave-email');
 const RECIPIENT_FIELDS = ['id', 'name', 'email', 'user_ids'];
 
 let recipientsTableReady = null;
@@ -250,7 +250,7 @@ function pickRecipient(body, fields) {
 app.get('/api/email-recipients', async (req, res) => {
 	const [rows] = await pool.query('SELECT id, name, email, user_ids FROM leave_email_recipients ORDER BY name');
 	rows.forEach(r => { r.user_ids = parseJsonColumn(r.user_ids); });
-	res.json({ configured: emailConfigured(), recipients: rows });
+	res.json({ configured: emailConfigured(), missing: missingEmailSettings(), recipients: rows });
 });
 
 app.post('/api/email-recipients', async (req, res) => {

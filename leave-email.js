@@ -9,8 +9,13 @@ const nodemailer = require('nodemailer');
 
 const TIME_ZONE = process.env.LEAVE_EMAIL_TZ || 'Asia/Colombo';
 
+const REQUIRED_SETTINGS = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'];
+/** Names of required settings the server can't see (empty when email is set up). */
+function missingEmailSettings() {
+	return REQUIRED_SETTINGS.filter(k => !String(process.env[k] || '').trim());
+}
 function emailConfigured() {
-	return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+	return missingEmailSettings().length === 0;
 }
 
 let transporter = null;
@@ -148,4 +153,4 @@ async function sendLeaveEmails(pool, { onlyId, sendEmpty } = {}) {
 	return { date: day, results };
 }
 
-module.exports = { emailConfigured, sendLeaveEmails, todayIso };
+module.exports = { emailConfigured, missingEmailSettings, sendLeaveEmails, todayIso };
