@@ -394,18 +394,23 @@ async function renderForm(pool, { e, s }) {
 	const { entry, error } = await loadFormEntry(pool, e, s);
 	if (error) return shell('Link not valid', '<h2>⚠️ Link not valid</h2><p>' + esc(error) + '</p>');
 	const types = allowedTypes(entry.leave_entitlements, entry.date);
+	// Every type is listed. Types not allowed this leave year are always disabled; used-up types are
+	// disabled for full/half days (the page re-enables them for Covered, which uses no balance).
 	const opts = [];
-	for (const t of types) {
-		const left = await daysLeft(pool, entry.user_id, entry.leave_entitlements, entry.date, t, entry.id);
-		opts.push('<option value="' + t + '"' + (entry.type === t ? ' selected' : '') + '>' + TYPE_LABELS[t] + ' Leave' +
-			(left != null ? ' (' + left + ' day' + (left === 1 ? '' : 's') + ' left)' : '') + '</option>');
+	for (const t of ['annual', 'casual', 'study', 'other']) {
+		const allowed = types.includes(t);
+		const left = allowed ? await daysLeft(pool, entry.user_id, entry.leave_entitlements, entry.date, t, entry.id) : null;
+		const label = TYPE_LABELS[t] + ' Leave' + (!allowed ? ' (not available)'
+			: left != null ? ' (' + left + ' day' + (left === 1 ? '' : 's') + ' left)' : '');
+		const attrs = !allowed ? ' disabled data-off="always"' : left != null ? ' data-left="' + left + '"' : '';
+		opts.push('<option value="' + t + '"' + attrs + (allowed && entry.type === t ? ' selected' : '') + '>' + esc(label) + '</option>');
 	}
 	const first = String(entry.name || '').trim().split(/\s+/)[0];
 	const fh = entry.full_or_half;
 	const data = JSON.stringify({ e: entry.id, s, covers: entry.covers }).replace(/</g, '\\u003c');
 	return shell('Leave details', '<h2>Leave details</h2><p class="sub">' + esc((first ? first + ', ' : '') + fmtLongDate(entry.date)) + '</p>' +
 		'<form id="f">' +
-		'<label for="type">Type</label><select id="type" required>' + (entry.type === 'pending' ? '<option value="" selected disabled>Choose the leave type…</option>' : '') + opts.join('') + '</select>' +
+		'<label for="type">Type</label><select id="type" required>' + '<option value="" disabled' + (entry.type === 'pending' ? ' selected' : '') + '>Choose the leave type…</option>' + opts.join('') + '</select>' +
 		'<label for="fh">Full / Half / Covered</label><select id="fh">' +
 		['full', 'half', 'covered'].map(v => '<option value="' + v + '"' + (fh === v ? ' selected' : '') + '>' + { full: 'Full day', half: 'Half day', covered: 'Covered' }[v] + '</option>').join('') + '</select>' +
 		'<div id="coverBox"><label>Covered by <span style="font-weight:400;color:#6b7280;">(days you worked to cover this leave)</span></label><div id="covers"></div>' +
@@ -418,7 +423,10 @@ async function renderForm(pool, { e, s }) {
 		'd.querySelector(".cd").value=c.date||"";d.querySelector(".ck").value=c.kind||"full";d.querySelector(".cf").value=c.from||"";d.querySelector(".ct").value=c.to||"";' +
 		'd.querySelector(".ck").onchange=function(){d.className="cover"+(this.value==="time"?" time":"");};d.querySelector(".x").onclick=function(){d.remove();};box.appendChild(d);}' +
 		'(D.covers&&D.covers.length?D.covers:[null]).forEach(row);document.getElementById("addCover").onclick=function(){row();};' +
-		'var fh=document.getElementById("fh");function sync(){document.getElementById("coverBox").style.display=fh.value==="covered"?"":"none";}fh.onchange=sync;sync();' +
+		'var fh=document.getElementById("fh");var typeSel=document.getElementById("type");' +
+		'function sync(){var cov=fh.value==="covered",need=fh.value==="half"?0.5:1;document.getElementById("coverBox").style.display=cov?"":"none";' +
+		'[].forEach.call(typeSel.options,function(o){if(!o.value||o.getAttribute("data-off")==="always")return;var l=o.getAttribute("data-left");' +
+		'o.disabled=!cov&&l!==null&&Number(l)<need;});if(typeSel.selectedOptions[0]&&typeSel.selectedOptions[0].disabled)typeSel.value="";}fh.onchange=sync;sync();' +
 		'document.getElementById("f").onsubmit=function(ev){ev.preventDefault();var msg=document.getElementById("msg"),btn=document.getElementById("save");' +
 		'var covers=[].map.call(box.querySelectorAll(".cover"),function(d){var k=d.querySelector(".ck").value;var c={date:d.querySelector(".cd").value,kind:k};if(k==="time"){c.from=d.querySelector(".cf").value;c.to=d.querySelector(".ct").value;}return c;}).filter(function(c){return c.date;});' +
 		'btn.disabled=true;msg.className="msg";fetch("save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({e:D.e,s:D.s,type:document.getElementById("type").value,full_or_half:fh.value,covers:covers,reason:document.getElementById("reason").value})})' +
