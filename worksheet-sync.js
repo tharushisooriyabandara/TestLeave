@@ -75,7 +75,8 @@ async function fetchSheet(sheetUrl) {
 
 // ── Understanding rows ──
 const isTime = s => /^\d{1,2}[.:]\d{2}\s*[AP]M$/i.test(String(s || '').trim());
-const LEAVE_NOTE = /^\s*(half[\s-]*day\s+)?leave\b/i;
+// A cell starting with "Leave" or "Half day leave", but not "Leave cover…" (a covering day's task note).
+const LEAVE_NOTE = /^\s*(half[ \t-]*day[ \t]+)?leave\b(?![ \t]*cover)/i;
 const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 const pad = n => String(n).padStart(2, '0');
 
@@ -132,9 +133,11 @@ function readLeave(rows) {
 		const workTimes = [2, 3, 4, 5, 6].some(i => isTime(r[i])) || isTime(login);
 		let note = null, half = false;
 		if (LEAVE_NOTE.test(login)) { note = login; half = workTimes; }
-		else if (isTime(login)) {
+		else {
+			// "Leave" typed in another column (e.g. Task Description): a half day if the row has
+			// work times, otherwise a full day.
 			const cell = r.slice(2).find(c => LEAVE_NOTE.test(String(c || '')));
-			if (cell) { note = String(cell); half = true; }
+			if (cell) { note = String(cell); half = workTimes; }
 		}
 		if (!note) continue;
 		if (/half/i.test(note.split('\n')[0])) half = true;
