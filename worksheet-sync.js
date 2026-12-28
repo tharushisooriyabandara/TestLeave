@@ -260,8 +260,9 @@ function buildQuestionEmail(name, entries, baseUrl, entitlements, reminder) {
 	const many = entries.length > 1;
 	const subject = (reminder ? 'Reminder: ' : '') + 'Leave details needed – ' +
 		(many ? entries.length + ' leave days' : fmtLongDate(String(entries[0].date).slice(0, 10)));
-	const intro = (reminder ? 'This is a reminder. ' : '') + 'Your worksheet shows the leave below. Please fill in the leave type, ' +
-		'whether it was a full day, half day or covered, and the reason, for ' + (many ? 'each day' : 'it') + '.';
+	const intro = (reminder ? 'This is a reminder. ' : '') +
+		(many ? 'We noticed you added new leave records in your worksheet. Please fill in the leave details for each day below.'
+			: 'We noticed you added a new leave record in your worksheet. Please fill in the leave details below.');
 	const TEXT = 'color:#1f2937;font-family:Segoe UI,Arial,sans-serif;font-size:14px;line-height:1.5;';
 	const blocks = entries.map(e => {
 		const date = String(e.date).slice(0, 10);
