@@ -345,6 +345,10 @@ function shell(title, inner) {
 		'.cover{display:grid;grid-template-columns:1.3fr 1fr auto;gap:6px;margin-bottom:6px}.cover .times{grid-column:1/3;display:none;grid-template-columns:1fr 1fr;gap:6px}.cover.time .times{display:grid}' +
 		'.x{border:0;background:none;color:#b91c1c;font-size:18px;cursor:pointer;padding:0 6px}.ghost{border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;font-size:13px}' +
 		'.save{margin-top:20px;width:100%;padding:11px;border:0;border-radius:6px;background:#003366;color:#fff;font:inherit;font-weight:600;font-size:15px;cursor:pointer}.save:disabled{opacity:.6}' +
+		'.done{text-align:center;padding:12px 0 4px}.done h2{margin:14px 0 8px}.done .sum{font-weight:600;color:#1f2937;margin:0 0 12px}.done .sub{margin:0}' +
+		'.tick{width:84px;height:84px;margin:0 auto}.tick svg{width:84px;height:84px}.tick circle{fill:#16a34a;stroke:none;transform-origin:center;animation:pop .35s ease-out}' +
+		'.tick path{fill:none;stroke:#fff;stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:draw .4s .3s ease-out forwards}' +
+		'@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}@keyframes draw{to{stroke-dashoffset:0}}' +
 		'.msg{margin-top:14px;padding:10px 12px;border-radius:6px;font-size:14px;display:none}.msg.ok{display:block;background:#dcfce7;color:#166534}.msg.err{display:block;background:#fee2e2;color:#991b1b}</style>' +
 		'</head><body><div class="card">' + inner + '</div></body></html>';
 }
@@ -417,7 +421,10 @@ async function renderForm(pool, { e, s }) {
 		'document.getElementById("f").onsubmit=function(ev){ev.preventDefault();var msg=document.getElementById("msg"),btn=document.getElementById("save");' +
 		'var covers=[].map.call(box.querySelectorAll(".cover"),function(d){var k=d.querySelector(".ck").value;var c={date:d.querySelector(".cd").value,kind:k};if(k==="time"){c.from=d.querySelector(".cf").value;c.to=d.querySelector(".ct").value;}return c;}).filter(function(c){return c.date;});' +
 		'btn.disabled=true;msg.className="msg";fetch("save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({e:D.e,s:D.s,type:document.getElementById("type").value,full_or_half:fh.value,covers:covers,reason:document.getElementById("reason").value})})' +
-		'.then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j};});}).then(function(x){msg.textContent=x.j.message;msg.className="msg "+(x.ok?"ok":"err");btn.disabled=false;})' +
+		'.then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j};});}).then(function(x){if(!x.ok){msg.textContent=x.j.message;msg.className="msg err";btn.disabled=false;return;}' +
+		// Saved: swap the form for a thank-you screen with a done mark.
+		'var card=document.querySelector(".card");card.innerHTML=\'<div class="done"><div class="tick"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div><h2>Thank you for your response</h2><p class="sum"></p><p class="sub">Your leave details are saved in Leave Logs. You can close this page. To make changes, open the link in your email again.</p></div>\';' +
+		'card.querySelector(".sum").textContent=x.j.summary||x.j.message;})' +
 		'.catch(function(){msg.textContent="Could not save. Check your connection and try again.";msg.className="msg err";btn.disabled=false;});};})();</script>');
 }
 
@@ -448,8 +455,11 @@ async function saveForm(pool, body) {
 	await pool.query('UPDATE leave_entries SET type = ?, full_or_half = ?, cover_details = ?, notes = ? WHERE id = ?',
 		[type, fh, JSON.stringify(covers), reason || null, entry.id]);
 	await pool.query('DELETE FROM leave_type_requests WHERE entry_id = ?', [entry.id]);
-	return { status: 200, json: { message: 'Saved: ' + TYPE_LABELS[type] + ' Leave, ' + { full: 'full day', half: 'half day', covered: 'covered' }[fh] +
-		', for ' + fmtLongDate(entry.date) + '. You can close this page.' } };
+	return { status: 200, json: {
+		message: 'Saved: ' + TYPE_LABELS[type] + ' Leave, ' + { full: 'full day', half: 'half day', covered: 'covered' }[fh] +
+			', for ' + fmtLongDate(entry.date) + '.',
+		summary: TYPE_LABELS[type] + ' Leave · ' + { full: 'Full Day', half: 'Half Day', covered: 'Covered' }[fh] + ' · ' + fmtLongDate(entry.date)
+	} };
 }
 
 module.exports = { renderForm, saveForm,  ensureTables, syncOne, sendTypeQuestions, chooseType, readLeave, parseCsv, csvUrl };
