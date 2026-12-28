@@ -178,7 +178,8 @@ async function syncOne(pool, link, ensureLeaveTypes) {
 			added++;
 		} else {
 			const oldCovers = JSON.stringify(typeof old.cover_details === 'string' ? JSON.parse(old.cover_details || '[]') : (old.cover_details || []));
-			if (old.full_or_half !== fullOrHalf || oldCovers !== covers) {
+			// Only while still waiting for the person: after they fill in the form, their answer wins.
+			if (old.type === 'pending' && (old.full_or_half !== fullOrHalf || oldCovers !== covers)) {
 				await pool.query('UPDATE leave_entries SET full_or_half = ?, cover_details = ? WHERE id = ?', [fullOrHalf, covers, id]);
 				updated++;
 			}
@@ -257,25 +258,19 @@ function lengthLabel(e) {
 function buildQuestionEmail(name, entries, baseUrl, entitlements, reminder) {
 	const first = String(name || '').trim().split(/\s+/)[0];
 	const many = entries.length > 1;
-	const subject = (reminder ? 'Reminder: ' : '') + 'Which leave type? – ' +
+	const subject = (reminder ? 'Reminder: ' : '') + 'Leave details needed – ' +
 		(many ? entries.length + ' leave days' : fmtLongDate(String(entries[0].date).slice(0, 10)));
-	const intro = (reminder ? 'This is a reminder. ' : '') + 'Your worksheet shows the leave below. Please choose the leave type for ' +
-		(many ? 'each day' : 'it') + '.';
+	const intro = (reminder ? 'This is a reminder. ' : '') + 'Your worksheet shows the leave below. Please fill in the leave type, ' +
+		'whether it was a full day, half day or covered, and the reason, for ' + (many ? 'each day' : 'it') + '.';
 	const TEXT = 'color:#1f2937;font-family:Segoe UI,Arial,sans-serif;font-size:14px;line-height:1.5;';
 	const blocks = entries.map(e => {
 		const date = String(e.date).slice(0, 10);
-		const types = allowedTypes(entitlements, date);
-		const buttons = types.map(t => {
-			const url = baseUrl + '/api/leave-type/choose?e=' + encodeURIComponent(e.id) + '&t=' + t + '&s=' + sign(e.id, t);
-			return '<a href="' + esc(url) + '" style="display:inline-block;margin:0 6px 6px 0;padding:8px 14px;border-radius:6px;background:' +
-				TYPE_COLORS[t] + ';color:#ffffff;text-decoration:none;font-family:Segoe UI,Arial,sans-serif;font-size:14px;font-weight:600;">' +
-				esc(TYPE_LABELS[t]) + '</a>';
-		}).join('');
-		const textLinks = types.map(t => '  ' + TYPE_LABELS[t] + ': ' + baseUrl + '/api/leave-type/choose?e=' +
-			encodeURIComponent(e.id) + '&t=' + t + '&s=' + sign(e.id, t)).join('\n');
+		const url = formUrl(baseUrl, e.id);
+		const button = '<a href="' + esc(url) + '" style="display:inline-block;margin:0 0 6px;padding:9px 16px;border-radius:6px;background:#003366;' +
+			'color:#ffffff;text-decoration:none;font-family:Segoe UI,Arial,sans-serif;font-size:14px;font-weight:600;">Fill in leave details</a>';
 		return {
-			html: '<p style="margin:1rem 0 0.4rem;' + TEXT + 'font-weight:600;">' + esc(fmtLongDate(date) + ' (' + lengthLabel(e) + ')') + '</p>' + buttons,
-			text: fmtLongDate(date) + ' (' + lengthLabel(e) + ')\n' + textLinks
+			html: '<p style="margin:1rem 0 0.4rem;' + TEXT + 'font-weight:600;">' + esc(fmtLongDate(date)) + '</p>' + button,
+			text: fmtLongDate(date) + '\n  Fill in leave details: ' + url
 		};
 	});
 	const html = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background:#ffffff;">' +
@@ -283,7 +278,7 @@ function buildQuestionEmail(name, entries, baseUrl, entitlements, reminder) {
 		'<p style="margin:0 0 0.75rem;' + TEXT + '">' + esc(first ? 'Hi ' + first + ',' : 'Hi,') + '</p>' +
 		'<p style="margin:0 0 0.75rem;' + TEXT + '">' + esc(intro) + '</p>' +
 		blocks.map(b => b.html).join('') +
-		'<p style="margin:1.25rem 0 0;' + TEXT + 'color:#6b7280;font-size:12px;">Clicking a button saves your choice in Leave Logs. You can click a different one later to change it.</p>' +
+		'<p style="margin:1.25rem 0 0;' + TEXT + 'color:#6b7280;font-size:12px;">The form opens already filled in from your worksheet. Check it, add the reason, and click Save. You can open it again later to make changes.</p>' +
 		'</div></td></tr></table>';
 	const text = [first ? 'Hi ' + first + ',' : 'Hi,', '', intro, '', blocks.map(b => b.text).join('\n\n')].join('\n');
 	return { subject, html, text };
@@ -339,4 +334,122 @@ async function chooseType(pool, { e, t, s }) {
 		'.<br><br>You can close this page. To change it, click a different button in the email.', true);
 }
 
-module.exports = { ensureTables, syncOne, sendTypeQuestions, chooseType, readLeave, parseCsv, csvUrl };
+// ── Leave details form (opened from the email) ──
+const formUrl = (baseUrl, id) => baseUrl + '/api/leave-type/form?e=' + encodeURIComponent(id) + '&s=' + sign(id, 'form');
+
+function shell(title, inner) {
+	return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title>' +
+		'<style>body{margin:0;background:#f3f6fa;font-family:Segoe UI,Arial,sans-serif;color:#1f2937}.card{max-width:520px;margin:6vh auto;background:#fff;border-radius:10px;padding:24px 26px;box-shadow:0 2px 12px rgba(0,0,0,.08)}' +
+		'h2{color:#003366;margin:0 0 4px}.sub{color:#6b7280;font-size:14px;margin:0 0 18px}label{display:block;font-weight:600;color:#003366;margin:14px 0 6px;font-size:14px}' +
+		'select,input,textarea{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font:inherit;font-size:14px}textarea{resize:vertical}' +
+		'.cover{display:grid;grid-template-columns:1.3fr 1fr auto;gap:6px;margin-bottom:6px}.cover .times{grid-column:1/3;display:none;grid-template-columns:1fr 1fr;gap:6px}.cover.time .times{display:grid}' +
+		'.x{border:0;background:none;color:#b91c1c;font-size:18px;cursor:pointer;padding:0 6px}.ghost{border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;font-size:13px}' +
+		'.save{margin-top:20px;width:100%;padding:11px;border:0;border-radius:6px;background:#003366;color:#fff;font:inherit;font-weight:600;font-size:15px;cursor:pointer}.save:disabled{opacity:.6}' +
+		'.msg{margin-top:14px;padding:10px 12px;border-radius:6px;font-size:14px;display:none}.msg.ok{display:block;background:#dcfce7;color:#166534}.msg.err{display:block;background:#fee2e2;color:#991b1b}</style>' +
+		'</head><body><div class="card">' + inner + '</div></body></html>';
+}
+
+function yearFor(entitlements, date) {
+	const years = parseJson(entitlements, []).filter(y => y && y.from && y.to)
+		.sort((a, b) => String(a.from).localeCompare(String(b.from)));
+	let idx = -1;
+	years.forEach((y, i) => { if (String(y.from).slice(0, 10) <= date && date <= String(y.to).slice(0, 10)) idx = i; });
+	return idx < 0 ? null : { year: years[idx], prev: years[idx - 1] || null };
+}
+
+/** Days left of a type in the leave year of `date` (null = no limit / unknown). */
+async function daysLeft(pool, userId, entitlements, date, type, excludeId) {
+	if (type !== 'annual' && type !== 'casual') return null;
+	const found = yearFor(entitlements, date);
+	if (!found) return null;
+	const { year, prev } = found;
+	const allowance = type === 'annual'
+		? Number(year.annual || 0) + Number((prev && prev.carry_annual) || 0) - Number(year.carry_annual || 0)
+		: Number(year.casual != null ? year.casual : year.casualDays) || 0;
+	const [rows] = await pool.query(
+		"SELECT full_or_half FROM leave_entries WHERE user_id = ? AND type = ? AND id <> ? AND full_or_half <> 'covered' AND `date` BETWEEN ? AND ?",
+		[userId, type, excludeId, String(year.from).slice(0, 10), String(year.to).slice(0, 10)]);
+	const used = rows.reduce((s, r) => s + (r.full_or_half === 'full' ? 1 : 0.5), 0);
+	return Math.max(0, allowance - used);
+}
+
+async function loadFormEntry(pool, e, s) {
+	if (!e || !verify(String(e), 'form', s)) return { error: 'This link is incomplete or has been changed. Please use the button in your email.' };
+	const [[entry]] = await pool.query(
+		'SELECT e.id, e.user_id, e.type, e.`date`, e.full_or_half, e.notes, e.cover_details, p.name, p.leave_entitlements ' +
+		'FROM leave_entries e JOIN leave_profiles p ON p.id = e.user_id WHERE e.id = ?', [e]);
+	if (!entry) return { error: 'This leave day is no longer in Leave Logs. It may have been removed from your worksheet.' };
+	entry.date = String(entry.date).slice(0, 10);
+	entry.covers = parseJson(entry.cover_details, []);
+	return { entry };
+}
+
+/** GET: the form, filled in from the worksheet (or the person's earlier answer). */
+async function renderForm(pool, { e, s }) {
+	const { entry, error } = await loadFormEntry(pool, e, s);
+	if (error) return shell('Link not valid', '<h2>⚠️ Link not valid</h2><p>' + esc(error) + '</p>');
+	const types = allowedTypes(entry.leave_entitlements, entry.date);
+	const opts = [];
+	for (const t of types) {
+		const left = await daysLeft(pool, entry.user_id, entry.leave_entitlements, entry.date, t, entry.id);
+		opts.push('<option value="' + t + '"' + (entry.type === t ? ' selected' : '') + '>' + TYPE_LABELS[t] + ' Leave' +
+			(left != null ? ' (' + left + ' day' + (left === 1 ? '' : 's') + ' left)' : '') + '</option>');
+	}
+	const first = String(entry.name || '').trim().split(/\s+/)[0];
+	const fh = entry.full_or_half;
+	const data = JSON.stringify({ e: entry.id, s, covers: entry.covers }).replace(/</g, '\\u003c');
+	return shell('Leave details', '<h2>Leave details</h2><p class="sub">' + esc((first ? first + ', ' : '') + fmtLongDate(entry.date)) + '</p>' +
+		'<form id="f">' +
+		'<label for="type">Type</label><select id="type" required>' + (entry.type === 'pending' ? '<option value="" selected disabled>Choose the leave type…</option>' : '') + opts.join('') + '</select>' +
+		'<label for="fh">Full / Half / Covered</label><select id="fh">' +
+		['full', 'half', 'covered'].map(v => '<option value="' + v + '"' + (fh === v ? ' selected' : '') + '>' + { full: 'Full day', half: 'Half day', covered: 'Covered' }[v] + '</option>').join('') + '</select>' +
+		'<div id="coverBox"><label>Covered by <span style="font-weight:400;color:#6b7280;">(days you worked to cover this leave)</span></label><div id="covers"></div>' +
+		'<button type="button" class="ghost" id="addCover">+ Add a cover day</button></div>' +
+		'<label for="reason">Reason for leave</label><textarea id="reason" rows="3" maxlength="1000" placeholder="e.g. Medical appointment, family matter, personal work">' + esc(entry.notes || '') + '</textarea>' +
+		'<button type="submit" class="save" id="save">Save</button><div class="msg" id="msg"></div></form>' +
+		'<script>(function(){var D=' + data + ';var box=document.getElementById("covers");' +
+		'function row(c){c=c||{kind:"full"};var d=document.createElement("div");d.className="cover"+(c.kind==="time"?" time":"");' +
+		'd.innerHTML=\'<input type="date" class="cd"><select class="ck"><option value="full">Full day</option><option value="half">Half day</option><option value="time">Specific time</option></select><button type="button" class="x" title="Remove">×</button><div class="times"><input type="time" class="cf"><input type="time" class="ct"></div>\';' +
+		'd.querySelector(".cd").value=c.date||"";d.querySelector(".ck").value=c.kind||"full";d.querySelector(".cf").value=c.from||"";d.querySelector(".ct").value=c.to||"";' +
+		'd.querySelector(".ck").onchange=function(){d.className="cover"+(this.value==="time"?" time":"");};d.querySelector(".x").onclick=function(){d.remove();};box.appendChild(d);}' +
+		'(D.covers&&D.covers.length?D.covers:[null]).forEach(row);document.getElementById("addCover").onclick=function(){row();};' +
+		'var fh=document.getElementById("fh");function sync(){document.getElementById("coverBox").style.display=fh.value==="covered"?"":"none";}fh.onchange=sync;sync();' +
+		'document.getElementById("f").onsubmit=function(ev){ev.preventDefault();var msg=document.getElementById("msg"),btn=document.getElementById("save");' +
+		'var covers=[].map.call(box.querySelectorAll(".cover"),function(d){var k=d.querySelector(".ck").value;var c={date:d.querySelector(".cd").value,kind:k};if(k==="time"){c.from=d.querySelector(".cf").value;c.to=d.querySelector(".ct").value;}return c;}).filter(function(c){return c.date;});' +
+		'btn.disabled=true;msg.className="msg";fetch("save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({e:D.e,s:D.s,type:document.getElementById("type").value,full_or_half:fh.value,covers:covers,reason:document.getElementById("reason").value})})' +
+		'.then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j};});}).then(function(x){msg.textContent=x.j.message;msg.className="msg "+(x.ok?"ok":"err");btn.disabled=false;})' +
+		'.catch(function(){msg.textContent="Could not save. Check your connection and try again.";msg.className="msg err";btn.disabled=false;});};})();</script>');
+}
+
+/** POST from the form: validates and saves type, full/half/covered, cover days and reason. */
+async function saveForm(pool, body) {
+	const fail = message => ({ status: 400, json: { message } });
+	const { entry, error } = await loadFormEntry(pool, body && body.e, body && body.s);
+	if (error) return fail(error);
+	const type = String(body.type || '');
+	const types = allowedTypes(entry.leave_entitlements, entry.date);
+	if (!types.includes(type)) return fail('Choose the leave type.');
+	const fh = String(body.full_or_half || '');
+	if (!['full', 'half', 'covered'].includes(fh)) return fail('Choose full day, half day or covered.');
+	let covers = [];
+	if (fh === 'covered') {
+		covers = (Array.isArray(body.covers) ? body.covers : []).map(c => ({
+			date: String(c && c.date || '').slice(0, 10), kind: ['full', 'half', 'time'].includes(c && c.kind) ? c.kind : 'full',
+			from: String(c && c.from || ''), to: String(c && c.to || '')
+		})).filter(c => /^\d{4}-\d{2}-\d{2}$/.test(c.date)).map(c => c.kind === 'time' ? c : { date: c.date, kind: c.kind });
+		if (!covers.length) return fail('Add at least one day you worked to cover this leave.');
+		if (covers.some(c => c.kind === 'time' && !(c.from && c.to && c.from < c.to))) return fail('For a specific time, enter a start time before the end time.');
+	} else {
+		const left = await daysLeft(pool, entry.user_id, entry.leave_entitlements, entry.date, type, entry.id);
+		const need = fh === 'full' ? 1 : 0.5;
+		if (left != null && need > left + 1e-9) return fail(TYPE_LABELS[type] + ' leave: only ' + left + ' day' + (left === 1 ? '' : 's') + ' left this leave year.');
+	}
+	const reason = String(body.reason || '').trim().slice(0, 1000);
+	await pool.query('UPDATE leave_entries SET type = ?, full_or_half = ?, cover_details = ?, notes = ? WHERE id = ?',
+		[type, fh, JSON.stringify(covers), reason || null, entry.id]);
+	await pool.query('DELETE FROM leave_type_requests WHERE entry_id = ?', [entry.id]);
+	return { status: 200, json: { message: 'Saved: ' + TYPE_LABELS[type] + ' Leave, ' + { full: 'full day', half: 'half day', covered: 'covered' }[fh] +
+		', for ' + fmtLongDate(entry.date) + '. You can close this page.' } };
+}
+
+module.exports = { renderForm, saveForm,  ensureTables, syncOne, sendTypeQuestions, chooseType, readLeave, parseCsv, csvUrl };

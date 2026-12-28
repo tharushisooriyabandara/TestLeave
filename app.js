@@ -343,7 +343,16 @@ app.post('/api/worksheets/:userId/sync', async (req, res) => {
 	res.json(result);
 });
 
-// Button in the "Which leave type?" email.
+// "Fill in leave details" button in the email: a form for type, full/half/covered, cover days and reason.
+app.get('/api/leave-type/form', async (req, res) => {
+	res.type('html').send(await worksheets.renderForm(pool, req.query));
+});
+app.post('/api/leave-type/save', async (req, res) => {
+	await ensureLeaveTypes();
+	const out = await worksheets.saveForm(pool, req.body);
+	res.status(out.status).json(out.json);
+});
+// One-click type buttons from emails sent before the form existed.
 app.get('/api/leave-type/choose', async (req, res) => {
 	res.type('html').send(await worksheets.chooseType(pool, req.query));
 });
