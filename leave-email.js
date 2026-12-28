@@ -99,21 +99,28 @@ async function loadDay(pool, day) {
 	return { leave: leave.sort(byName), covering: covering.sort(byName) };
 }
 
+const LONG_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const LONG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** e.g. "Monday, 28 December 2026" */
+function fmtLongDate(iso) {
+	const d = new Date(iso + 'T00:00:00Z');
+	return LONG_DAYS[d.getUTCDay()] + ', ' + d.getUTCDate() + ' ' + LONG_MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+}
+
 function buildEmail(recipient, day, leave, covering) {
-	const title = 'Leave today – ' + fmtDate(day, true);
+	const title = 'Leave and Covering Details – ' + fmtLongDate(day);
 	const greet = recipient.name ? 'Hi ' + recipient.name + ',' : 'Hi,';
 	const leaveLines = leave.map(x => x.name + ' — ' + x.length);
 	const coverLines = covering.map(x => x.name + ' — ' + x.length + ' (covering leave on ' + fmtDate(x.leaveDate) + ')');
 	const text = [greet, '', 'Today below are leave and covering details.', '',
-		'On leave today:', ...(leaveLines.length ? leaveLines.map(l => '  • ' + l) : ['  No one']), '',
-		'Covering today:', ...(coverLines.length ? coverLines.map(l => '  • ' + l) : ['  No one']), '',
-		'— Delivergate Leave Logs'].join('\n');
+		'On leave today', '', ...(leaveLines.length ? leaveLines : ['No one']), '',
+		'Covering today', '', ...(coverLines.length ? coverLines : ['No one']), '',
+		'Delivergate Leave Logs'].join('\n');
 	const list = (lines, color) => lines.length
 		? '<ul style="margin:0.25rem 0 1rem;padding-left:1.25rem;">' + lines.map(l => '<li style="margin:0.2rem 0;">' + esc(l) + '</li>').join('') + '</ul>'
 		: '<p style="margin:0.25rem 0 1rem;color:#777;">No one</p>';
 	const html = '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1f2937;max-width:560px;">' +
-		'<h2 style="color:#003366;font-size:18px;margin:0 0 0.75rem;">' + esc(title) + '</h2>' +
-		'<p>' + esc(greet) + '</p><p>Today below are leave and covering details.</p>' +
+		'<p style="margin-top:0;">' + esc(greet) + '</p><p>Today below are leave and covering details.</p>' +
 		'<h3 style="color:#b4235a;font-size:15px;margin:1rem 0 0;">On leave today</h3>' + list(leaveLines) +
 		'<h3 style="color:#15803d;font-size:15px;margin:1rem 0 0;">Covering today</h3>' + list(coverLines) +
 		'<p style="color:#777;font-size:12px;margin-top:1.5rem;">Delivergate Leave Logs</p></div>';
