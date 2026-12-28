@@ -85,14 +85,15 @@ app.delete('/api/profiles/:id', async (req, res) => {
 // ── Leave entries ───────────────────────────────────────────────
 // Databases created before "Other" leave only allow annual/casual/study: widen the type
 // check on first write, so no manual migration is needed (same as npm run migrate-other-leave).
-const LEAVE_TYPE_CHECK = "CHECK (type IN ('annual', 'casual', 'study', 'other'))";
+// 'pending': leave copied from a worksheet while its owner hasn't chosen the type yet.
+const LEAVE_TYPE_CHECK = "CHECK (type IN ('annual', 'casual', 'study', 'other', 'pending'))";
 let leaveTypesReady = null;
 function ensureLeaveTypes() {
 	if (!leaveTypesReady) {
 		leaveTypesReady = (async () => {
 			const [[row]] = await pool.query('SHOW CREATE TABLE leave_entries');
 			const ddl = row['Create Table'];
-			if (/leave_entries_type_chk/.test(ddl) && !/'other'/.test(ddl)) {
+			if (/leave_entries_type_chk/.test(ddl) && !/'pending'/.test(ddl)) {
 				await pool.query('ALTER TABLE leave_entries DROP CONSTRAINT leave_entries_type_chk');
 				await pool.query('ALTER TABLE leave_entries ADD CONSTRAINT leave_entries_type_chk ' + LEAVE_TYPE_CHECK);
 			}
@@ -284,11 +285,85 @@ app.post('/api/leave-email/send', async (req, res) => {
 	res.json(await sendLeaveEmails(pool, { onlyId, sendEmpty: true }));
 });
 
+// ── Worksheet sync (leave copied from each linked person's Google Sheet) ──
+const worksheets = require('./worksheet-sync');
+let worksheetTablesReady = null;
+function ensureWorksheetTables() {
+	if (!worksheetTablesReady) {
+		worksheetTablesReady = worksheets.ensureTables(pool).catch(err => { worksheetTablesReady = null; throw err; });
+	}
+	return worksheetTablesReady;
+}
+for (const path of ['/api/worksheets', '/api/leave-type', '/api/cron/leave-email']) {
+	app.use(path, async (req, res, next) => {
+		try { await ensureWorksheetTables(); next(); } catch (err) { next(err); }
+	});
+}
+/** Address of this site, for links in emails. APP_URL overrides it. */
+function baseUrl(req) {
+	if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
+	return (req.get('x-forwarded-proto') || req.protocol) + '://' + req.get('host');
+}
+
+app.get('/api/worksheets', async (req, res) => {
+	const [rows] = await pool.query(
+		'SELECT l.user_id, p.name, l.email, l.sheet_url, l.last_sync_at, l.last_result FROM worksheet_links l ' +
+		'LEFT JOIN leave_profiles p ON p.id = l.user_id ORDER BY p.name');
+	res.json({ configured: emailConfigured(), links: rows });
+});
+
+app.put('/api/worksheets/:userId', async (req, res) => {
+	const email = String((req.body && req.body.email) || '').trim();
+	const sheetUrl = String((req.body && req.body.sheet_url) || '').trim();
+	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest('Enter a valid email address');
+	worksheets.csvUrl(sheetUrl); // throws if it isn't a Google Sheets link
+	await pool.query(
+		'INSERT INTO worksheet_links (user_id, email, sheet_url) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE email = VALUES(email), sheet_url = VALUES(sheet_url)',
+		[req.params.userId, email, sheetUrl]);
+	res.json({ user_id: req.params.userId });
+});
+
+app.delete('/api/worksheets/:userId', async (req, res) => {
+	await pool.query('DELETE FROM worksheet_links WHERE user_id = ?', [req.params.userId]);
+	res.status(204).end();
+});
+
+// Admin "Sync now": copies the person's leave from their sheet, then emails them about any leave waiting for a type.
+app.post('/api/worksheets/:userId/sync', async (req, res) => {
+	const [[link]] = await pool.query('SELECT user_id, email, sheet_url FROM worksheet_links WHERE user_id = ?', [req.params.userId]);
+	if (!link) throw badRequest('No worksheet linked for this user');
+	let result;
+	try {
+		result = await worksheets.syncOne(pool, link, ensureLeaveTypes);
+	} catch (err) {
+		await pool.query('UPDATE worksheet_links SET last_sync_at = NOW(), last_result = ? WHERE user_id = ?', ['Failed: ' + err.message, link.user_id]);
+		throw Object.assign(err, { status: err.status || 400 });
+	}
+	result.emails = await worksheets.sendTypeQuestions(pool, baseUrl(req), link.user_id);
+	res.json(result);
+});
+
+// Button in the "Which leave type?" email.
+app.get('/api/leave-type/choose', async (req, res) => {
+	res.type('html').send(await worksheets.chooseType(pool, req.query));
+});
+
 // Vercel cron (vercel.json), every morning. Vercel sends "Authorization: Bearer <CRON_SECRET>".
+// Syncs every linked worksheet first, so the leave emails include leave added there.
 app.get('/api/cron/leave-email', async (req, res) => {
 	const secret = process.env.CRON_SECRET;
 	if (secret && req.get('authorization') !== 'Bearer ' + secret) return res.status(401).json({ message: 'Unauthorized' });
-	res.json(await sendLeaveEmails(pool));
+	const [links] = await pool.query('SELECT user_id, email, sheet_url FROM worksheet_links');
+	const sync = [];
+	for (const link of links) {
+		try { sync.push(await worksheets.syncOne(pool, link, ensureLeaveTypes)); } catch (err) {
+			await pool.query('UPDATE worksheet_links SET last_sync_at = NOW(), last_result = ? WHERE user_id = ?', ['Failed: ' + err.message, link.user_id]);
+			sync.push({ user_id: link.user_id, error: err.message });
+		}
+	}
+	const typeEmails = await worksheets.sendTypeQuestions(pool, baseUrl(req));
+	const leaveEmails = emailConfigured() ? await sendLeaveEmails(pool) : { skipped: 'email not set up' };
+	res.json({ sync, typeEmails, leaveEmails });
 });
 
 // The page shows `message` in its toasts, and matches "duplicate" to spot a taken PIN.

@@ -233,6 +233,12 @@
 		#leaveEmailsTable th { text-align: left; padding: 0.5rem; background: var(--primary-light); border-bottom: 1px solid var(--border); }
 		#leaveEmailsTable td { padding: 0.45rem 0.5rem; border-bottom: 1px solid #eee; vertical-align: top; }
 		#leaveEmailsTable td.people { color: #444; }
+		/* Worksheet sync (admin) */
+		#worksheetTable { width: 100%; border-collapse: collapse; font-size: 0.875rem; margin-top: 0.75rem; }
+		#worksheetTable th { text-align: left; padding: 0.5rem; background: var(--primary-light); border-bottom: 1px solid var(--border); }
+		#worksheetTable td { padding: 0.45rem 0.5rem; border-bottom: 1px solid #eee; vertical-align: top; }
+		#worksheetTable td.result { color: #444; font-size: 0.82rem; }
+		.type-pending { color: #b45309; font-weight: 600; }
 		.cal-hol-dots i.merc, .cal-legend i.merc { background: #c62828; }
 		.cal-legend i.poya, .cal-legend i.merc { border-radius: 50%; }
 		.cal-large .cal-hol-dots { display: none; }
@@ -440,6 +446,36 @@
 	</div>
 </div>
 
+<div id="worksheetModal" class="modal-overlay" aria-hidden="true">
+	<div class="modal-card modal-wide">
+		<h3>Worksheet sync</h3>
+		<p class="sub" style="margin-top:-0.5rem;">Leave marked in a linked worksheet is copied into Leave Logs every morning, or straight away with <strong>Sync now</strong>. The person then gets an email to choose the leave type. Leave already entered in the app for that day is left as it is. The sheet must be shared as "Anyone with the link can view".</p>
+		<div class="mail-warn" id="worksheetWarn" style="display:none;">Email sending isn't set up on the server yet, so leave will be copied but no "Which leave type?" emails will be sent.</div>
+		<div class="mail-form">
+			<div class="form-row">
+				<label for="worksheetUser">Employee</label>
+				<select id="worksheetUser"></select>
+			</div>
+			<div class="form-row">
+				<label for="worksheetEmail">Their email (for the leave type question)</label>
+				<input type="email" id="worksheetEmail" maxlength="190" placeholder="name@delivergate.com">
+			</div>
+		</div>
+		<div class="form-row">
+			<label for="worksheetUrl">Worksheet link (open the work-log tab and copy the address)</label>
+			<input type="url" id="worksheetUrl" maxlength="500" placeholder="https://docs.google.com/spreadsheets/d/…/edit#gid=…" style="max-width:none;width:100%;">
+		</div>
+		<button type="button" class="btn btn-primary" id="worksheetSaveBtn">Save link</button>
+		<table id="worksheetTable">
+			<thead><tr><th>Employee</th><th>Last sync</th><th></th></tr></thead>
+			<tbody id="worksheetTableBody"><tr><td colspan="3" class="sub">Loading…</td></tr></tbody>
+		</table>
+		<div class="modal-actions">
+			<button type="button" class="btn btn-ghost" id="worksheetCloseBtn">Close</button>
+		</div>
+	</div>
+</div>
+
 <div id="manageCareerModal" class="modal-overlay" aria-hidden="true">
 	<div class="modal-card modal-wide">
 		<h3>Career timeline — <span id="manageCareerForName">—</span></h3>
@@ -568,6 +604,7 @@
 		<button type="button" class="btn-ghost" id="manageLeaveYearsBtn" style="display:none;">Leave years</button>
 		<button type="button" class="btn-ghost" id="companyHolidaysBtn" style="display:none;">Company holidays</button>
 		<button type="button" class="btn-ghost" id="leaveEmailsBtn" style="display:none;">Leave emails</button>
+		<button type="button" class="btn-ghost" id="worksheetBtn" style="display:none;">Worksheet sync</button>
 		<button type="button" class="btn-ghost" id="adminUsersBtn" style="display:none;">Manage users</button>
 		<button type="button" class="btn-ghost" id="logoutBtn">Switch user</button>
 	</div>
@@ -847,6 +884,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		if (holBtn) holBtn.style.display = adm ? 'inline-block' : 'none';
 		const mailBtn = document.getElementById('leaveEmailsBtn');
 		if (mailBtn) mailBtn.style.display = adm ? 'inline-block' : 'none';
+		const wsBtn = document.getElementById('worksheetBtn');
+		if (wsBtn) wsBtn.style.display = adm ? 'inline-block' : 'none';
 		const leaveYearsBtn = document.getElementById('manageLeaveYearsBtn');
 		if (leaveYearsBtn) leaveYearsBtn.style.display = adm ? 'inline-block' : 'none';
 		const badge = document.getElementById('adminBadge');
@@ -1888,6 +1927,127 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		btn.disabled = false;
 	}
 
+	// ── Worksheet sync (admin) ─────────────────────────────────────
+	let worksheetLinks = [];
+	let worksheetProfiles = [];
+
+	async function openWorksheetModal(open) {
+		const m = document.getElementById('worksheetModal');
+		if (!m) return;
+		m.classList.toggle('open', !!open);
+		m.setAttribute('aria-hidden', open ? 'false' : 'true');
+		if (!open) return;
+		try {
+			worksheetProfiles = (await fetchAllProfiles()).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+		} catch (err) {
+			worksheetProfiles = [];
+			showToast('Could not load users: ' + err.message, true);
+		}
+		document.getElementById('worksheetUser').innerHTML = '<option value="">Choose an employee…</option>' +
+			worksheetProfiles.map(p => '<option value="' + escHtml(p.id) + '">' + escHtml(p.name) + '</option>').join('');
+		clearWorksheetForm();
+		await refreshWorksheetList();
+	}
+
+	function clearWorksheetForm() {
+		document.getElementById('worksheetUser').value = '';
+		document.getElementById('worksheetEmail').value = '';
+		document.getElementById('worksheetUrl').value = '';
+	}
+
+	function fmtSyncTime(v) {
+		if (!v) return 'Not synced yet';
+		const d = new Date(String(v).replace(' ', 'T') + 'Z');
+		return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString();
+	}
+
+	async function refreshWorksheetList() {
+		const tbody = document.getElementById('worksheetTableBody');
+		tbody.innerHTML = '<tr><td colspan="3" class="sub">Loading…</td></tr>';
+		let data;
+		try {
+			data = await apiFetch('/worksheets', { method: 'GET' });
+		} catch (err) {
+			tbody.innerHTML = '<tr><td colspan="3" class="sub">Could not load worksheet links: ' + escHtml(err.message) + '</td></tr>';
+			return;
+		}
+		worksheetLinks = (data && data.links) || [];
+		document.getElementById('worksheetWarn').style.display = data && data.configured ? 'none' : '';
+		if (!worksheetLinks.length) {
+			tbody.innerHTML = '<tr><td colspan="3" class="sub">No worksheets linked yet. Link one above.</td></tr>';
+			return;
+		}
+		tbody.innerHTML = worksheetLinks.map(l =>
+			'<tr><td><strong>' + escHtml(l.name || l.user_id) + '</strong><br><span class="sub">' + escHtml(l.email) + '</span><br>' +
+			'<a href="' + escHtml(l.sheet_url) + '" target="_blank" rel="noopener" class="sub">Open worksheet</a></td>' +
+			'<td class="result">' + escHtml(fmtSyncTime(l.last_sync_at)) + (l.last_result ? '<br>' + escHtml(l.last_result) : '') + '</td>' +
+			'<td style="white-space:nowrap;text-align:right;">' +
+			'<button type="button" class="btn-ghost ws-sync" data-id="' + escHtml(l.user_id) + '">Sync now</button> ' +
+			'<button type="button" class="btn-edit ws-edit" data-id="' + escHtml(l.user_id) + '">Edit</button>' +
+			'<button type="button" class="btn-danger ws-delete" data-id="' + escHtml(l.user_id) + '">Remove</button></td></tr>').join('');
+		const byId = btn => worksheetLinks.find(l => l.user_id === btn.getAttribute('data-id'));
+		tbody.querySelectorAll('.ws-edit').forEach(btn => {
+			btn.onclick = () => {
+				const l = byId(btn);
+				if (!l) return;
+				document.getElementById('worksheetUser').value = l.user_id;
+				document.getElementById('worksheetEmail').value = l.email;
+				document.getElementById('worksheetUrl').value = l.sheet_url;
+				document.getElementById('worksheetUrl').focus();
+			};
+		});
+		tbody.querySelectorAll('.ws-delete').forEach(btn => {
+			btn.onclick = async () => {
+				const l = byId(btn);
+				if (!l || !confirm('Stop syncing ' + (l.name || l.user_id) + "'s worksheet? Leave already copied stays in Leave Logs.")) return;
+				try {
+					await apiFetch('/worksheets/' + encodeURIComponent(l.user_id), { method: 'DELETE' });
+					showToast('Worksheet unlinked.');
+					await refreshWorksheetList();
+				} catch (err) {
+					showToast('Remove failed: ' + err.message, true);
+				}
+			};
+		});
+		tbody.querySelectorAll('.ws-sync').forEach(btn => {
+			btn.onclick = async () => {
+				btn.disabled = true;
+				btn.textContent = 'Syncing…';
+				try {
+					const r = await apiFetch('/worksheets/' + encodeURIComponent(btn.getAttribute('data-id')) + '/sync', { method: 'POST', body: '{}' });
+					const sent = (r.emails || []).filter(x => x.status === 'sent').length;
+					const failed = (r.emails || []).find(x => x.status === 'failed');
+					showToast('Synced: ' + r.summary + (sent ? '. Leave type email sent.' : '') + (failed ? '. Email failed: ' + failed.reason : ''), !!failed);
+					await refreshTable();
+					loadCalendarData(true);
+				} catch (err) {
+					showToast('Sync failed: ' + err.message, true);
+				}
+				await refreshWorksheetList();
+			};
+		});
+	}
+
+	async function saveWorksheetLink() {
+		const userId = document.getElementById('worksheetUser').value;
+		const email = document.getElementById('worksheetEmail').value.trim();
+		const url = document.getElementById('worksheetUrl').value.trim();
+		if (!userId) { showToast('Choose the employee.', true); return; }
+		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('Enter a valid email address.', true); return; }
+		if (!/docs\.google\.com\/spreadsheets\/d\//.test(url)) { showToast('Paste the Google Sheets link of their worksheet.', true); return; }
+		const btn = document.getElementById('worksheetSaveBtn');
+		btn.disabled = true;
+		try {
+			await apiFetch('/worksheets/' + encodeURIComponent(userId), { method: 'PUT', body: JSON.stringify({ email, sheet_url: url }) });
+			showToast('Worksheet linked. Click Sync now to copy their leave.');
+			clearWorksheetForm();
+			await refreshWorksheetList();
+		} catch (err) {
+			showToast('Save failed: ' + err.message, true);
+		}
+		btn.disabled = false;
+	}
+
 	function openAdminResetPinModal(open, profileId, displayName) {
 		const m = document.getElementById('adminResetPinModal');
 		if (!m) return;
@@ -2755,7 +2915,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const pageItems = sorted.slice((listState.page - 1) * LIST_PAGE_SIZE, listState.page * LIST_PAGE_SIZE);
 		renderListPager(sorted.length);
 		tbody.innerHTML = pageItems.map(e => {
-			const typeLabel = e.type === 'annual' ? 'Annual' : e.type === 'study' ? 'Study' : e.type === 'other' ? 'Additional' : 'Casual';
+			const typeLabel = e.type === 'annual' ? 'Annual' : e.type === 'study' ? 'Study' : e.type === 'other' ? 'Additional' : e.type === 'pending' ? '<span class="type-pending" title="Copied from the worksheet; waiting for the employee to choose the type">Waiting for type</span>' : 'Casual';
 			const fullHalf = e.full_or_half === 'full' ? 'Full' : e.full_or_half === 'half' ? 'Half' : 'Covered';
 			const dayAmt = entryLeaveDaysDisplay(e);
 			const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
@@ -3684,6 +3844,16 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('adminUsersBtn').onclick = () => openAdminUsersModal(true);
 		document.getElementById('companyHolidaysBtn').onclick = () => openCompanyHolidaysModal(true);
 		document.getElementById('leaveEmailsBtn').onclick = () => openLeaveEmailsModal(true);
+		document.getElementById('worksheetBtn').onclick = () => openWorksheetModal(true);
+		document.getElementById('worksheetCloseBtn').onclick = () => openWorksheetModal(false);
+		document.getElementById('worksheetSaveBtn').onclick = saveWorksheetLink;
+		document.getElementById('worksheetUser').onchange = function() {
+			const l = worksheetLinks.find(x => x.user_id === this.value);
+			if (l) { document.getElementById('worksheetEmail').value = l.email; document.getElementById('worksheetUrl').value = l.sheet_url; }
+		};
+		document.getElementById('worksheetModal').addEventListener('click', function(ev) {
+			if (ev.target === this) openWorksheetModal(false);
+		});
 		document.getElementById('leaveEmailsCloseBtn').onclick = () => openLeaveEmailsModal(false);
 		document.getElementById('leaveEmailSaveBtn').onclick = saveLeaveEmailRecipient;
 		document.getElementById('leaveEmailCancelEditBtn').onclick = clearLeaveEmailForm;

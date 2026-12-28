@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS leave_entries (
 	KEY leave_entries_user_date_idx (user_id, `date`),
 	CONSTRAINT leave_entries_user_fk FOREIGN KEY (user_id)
 		REFERENCES leave_profiles (id) ON DELETE CASCADE,
-	CONSTRAINT leave_entries_type_chk CHECK (type IN ('annual', 'casual', 'study', 'other')),
+	CONSTRAINT leave_entries_type_chk CHECK (type IN ('annual', 'casual', 'study', 'other', 'pending')),
 	CONSTRAINT leave_entries_full_or_half_chk CHECK (full_or_half IN ('full', 'half', 'covered'))
 ) ENGINE=InnoDB;
 
@@ -69,4 +69,23 @@ CREATE TABLE IF NOT EXISTS leave_email_recipients (
 	user_ids   JSON         NULL,                        -- employees whose leave this person gets
 	created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	PRIMARY KEY (id)
+) ENGINE=InnoDB;
+
+-- ── Worksheet sync: leave copied from each linked person's Google Sheet ──
+CREATE TABLE IF NOT EXISTS worksheet_links (
+	user_id      VARCHAR(64)  NOT NULL,
+	email        VARCHAR(190) NOT NULL,                  -- where the "Which leave type?" email goes
+	sheet_url    VARCHAR(500) NOT NULL,
+	last_sync_at DATETIME     NULL,
+	last_result  TEXT         NULL,
+	PRIMARY KEY (user_id)
+) ENGINE=InnoDB;
+
+-- Synced leave waiting for its owner to choose the type (type = 'pending' in leave_entries).
+CREATE TABLE IF NOT EXISTS leave_type_requests (
+	entry_id    VARCHAR(64)  NOT NULL,
+	user_id     VARCHAR(64)  NOT NULL,
+	asked_on    DATE         NOT NULL,
+	reminded_on DATE         NULL,
+	PRIMARY KEY (entry_id)
 ) ENGINE=InnoDB;

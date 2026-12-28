@@ -97,6 +97,18 @@ To turn on sending, add these environment variables (`.env` locally; **Project S
 
 The daily send runs on Vercel only (`crons` in `vercel.json`). The local server doesn't send on a schedule, but **Send now** works there too.
 
+## Worksheet sync
+
+Admins open **Worksheet sync** to link an employee's Google Sheet work log, using the Delivergate template: dates like `2026/01/02` in column A, and `Leave` in the Log-in Time column on leave days. The sheet must be shared as "Anyone with the link can view".
+
+Every morning (before the leave emails), and whenever an admin clicks **Sync now**, the app reads each linked sheet and:
+
+- adds each `Leave` row as leave. If the row also has work times, it's a half day. A cover note such as `Will be covered on 2026/04/25` or `COVERED BY: Dec 13 (Sun) 9.30 AM - 6.30 PM` makes it covered leave.
+- updates copied leave when the sheet changes, and removes it when the row no longer says `Leave`. Leave entered by hand in the app is never changed.
+- emails the employee once to choose the leave type for new days, with one reminder the next morning. Until they choose, the leave shows as **Waiting for type** and doesn't count towards any balance.
+
+The buttons in that email are signed, so a link only works for that one leave day. Set `LINK_SECRET` (any long random text) in the environment variables to sign them. If it isn't set, `CRON_SECRET` is used.
+
 ## Security
 
 PINs are checked in the browser, and the API has no login of its own. Anyone who can reach the server can read or change every record, including the PINs shown in the admin user list. Only run the server where it's reachable by people you trust, such as the office network or a VPN.

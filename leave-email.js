@@ -180,4 +180,4 @@ async function sendLeaveEmails(pool, { onlyId, sendEmpty } = {}) {
 	return { date: day, results };
 }
 
-module.exports = { emailConfigured, missingEmailSettings, sendLeaveEmails, todayIso };
+module.exports = { emailConfigured, missingEmailSettings, getTransporter, sendLeaveEmails, todayIso };
