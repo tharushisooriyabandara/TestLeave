@@ -374,7 +374,7 @@
 <div id="adminUsersModal" class="modal-overlay" aria-hidden="true">
 	<div class="modal-card modal-wide">
 		<h3>All users</h3>
-		<p class="sub" style="margin-top:-0.5rem;">Add users, manage career timelines, reset PINs, or remove users.</p>
+		<p class="sub" style="margin-top:-0.5rem;">Add users, edit their details and PIN, manage leave years and career timelines, or remove users.</p>
 		<p style="margin-bottom:0.75rem;display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
 			<button type="button" class="btn btn-primary" id="adminAddUserBtn">Add user</button>
 			<button type="button" class="btn btn-primary" id="adminUsersRefreshBtn">Refresh</button>
@@ -386,10 +386,7 @@
 					<tr style="background:var(--primary-light);">
 						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Name</th>
 						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Email</th>
-						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Profile ID</th>
-						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Join date</th>
 						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Role</th>
-						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">PIN</th>
 						<th style="text-align:left;padding:0.5rem;border-bottom:1px solid var(--border);">Actions</th>
 					</tr>
 				</thead>
@@ -405,6 +402,10 @@
 		<p class="sub" style="margin-top:-0.5rem;">Change or reset this profile. Leave the PIN fields empty to keep the current PIN.</p>
 		<input type="hidden" id="adminEditUserId">
 		<div class="form-row">
+			<label for="adminEditUserIdShown">Profile ID</label>
+			<input type="text" id="adminEditUserIdShown" readonly tabindex="-1" style="background:#f1f5f9;color:#475569;cursor:default;">
+		</div>
+		<div class="form-row">
 			<label for="adminEditUserName">Full name</label>
 			<input type="text" id="adminEditUserName" maxlength="120">
 		</div>
@@ -419,6 +420,10 @@
 		<div class="form-row">
 			<label for="adminEditUserRole">Role</label>
 			<select id="adminEditUserRole"><option value="user">User</option><option value="admin">Admin</option></select>
+		</div>
+		<div class="form-row">
+			<label>Current PIN</label>
+			<div id="adminEditUserPinNow" style="font-weight:700;letter-spacing:0.2em;padding:0.2rem 0;">—</div>
 		</div>
 		<div class="form-row">
 			<label for="adminEditUserPin">New 4-digit PIN (optional)</label>
@@ -1719,30 +1724,24 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	async function refreshAdminUsersList() {
 		const tbody = document.getElementById('adminUsersTableBody');
 		if (!tbody) return;
-		tbody.innerHTML = '<tr><td colspan="7" class="sub">Loading…</td></tr>';
+		tbody.innerHTML = '<tr><td colspan="4" class="sub">Loading…</td></tr>';
 		try {
 			const list = await fetchAllProfiles();
 			if (list.length === 0) {
-				tbody.innerHTML = '<tr><td colspan="6" class="sub">No profiles yet.</td></tr>';
+				tbody.innerHTML = '<tr><td colspan="4" class="sub">No profiles yet.</td></tr>';
 				return;
 			}
 			list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
 			tbody.innerHTML = list.map(p => {
-				const jd = p.join_date ? String(p.join_date).slice(0, 10) : '—';
-				const pinCell = p.pin != null && String(p.pin) !== '' ? escHtml(String(p.pin)) : '—';
 				const selfMark = p.id === getUserId() ? ' <span class="sub">(you)</span>' : '';
 				return '<tr>' +
 					'<td style="padding:0.45rem;border-bottom:1px solid #eee;">' + escHtml(p.name) + selfMark + '</td>' +
 					'<td style="padding:0.45rem;border-bottom:1px solid #eee;word-break:break-all;">' + (p.email ? escHtml(p.email) : '<span class="sub">—</span>') + '</td>' +
-					'<td style="padding:0.45rem;border-bottom:1px solid #eee;font-size:0.8rem;word-break:break-all;">' + escHtml(p.id) + '</td>' +
-					'<td style="padding:0.45rem;border-bottom:1px solid #eee;">' + escHtml(jd) + '</td>' +
 					'<td style="padding:0.45rem;border-bottom:1px solid #eee;">' + escHtml(p.role || 'user') + '</td>' +
-					'<td style="padding:0.45rem;border-bottom:1px solid #eee;font-weight:600;">' + pinCell + '</td>' +
 					'<td style="padding:0.45rem;border-bottom:1px solid #eee;white-space:nowrap;">' +
 					'<button type="button" class="btn-edit admin-edit-user-btn" data-id="' + escHtml(p.id) + '">Edit</button> ' +
 					'<button type="button" class="btn-edit admin-manage-leave-years-btn" data-id="' + escHtml(p.id) + '" data-name="' + escHtml(p.name) + '">Leave years</button> ' +
 					'<button type="button" class="btn-edit admin-manage-career-btn" data-id="' + escHtml(p.id) + '" data-name="' + escHtml(p.name) + '">Career</button> ' +
-					'<button type="button" class="btn-edit admin-reset-pin-btn" data-id="' + escHtml(p.id) + '" data-name="' + escHtml(p.name) + '">Reset PIN</button> ' +
 					'<button type="button" class="btn-danger admin-remove-user-btn" data-id="' + escHtml(p.id) + '" data-name="' + escHtml(p.name) + '"' +
 					(p.id === getUserId() ? ' disabled title="Switch user first"' : '') + '>Remove</button>' +
 					'</td></tr>';
@@ -1766,14 +1765,11 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 					openManageCareerModal(true, id, name);
 				};
 			});
-			tbody.querySelectorAll('.admin-reset-pin-btn').forEach(btn => {
-				btn.onclick = () => openAdminResetPinModal(true, btn.getAttribute('data-id'), btn.getAttribute('data-name'));
-			});
 			tbody.querySelectorAll('.admin-remove-user-btn').forEach(btn => {
 				btn.onclick = () => removeUserAsAdmin(btn.getAttribute('data-id'), btn.getAttribute('data-name'));
 			});
 		} catch (err) {
-			tbody.innerHTML = '<tr><td colspan="6" class="sub">Could not load users: ' + escHtml(err.message) + '</td></tr>';
+			tbody.innerHTML = '<tr><td colspan="4" class="sub">Could not load users: ' + escHtml(err.message) + '</td></tr>';
 			showToast('Load users failed: ' + err.message, true);
 		}
 	}
@@ -1786,6 +1782,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		m.setAttribute('aria-hidden', open ? 'false' : 'true');
 		if (!open || !p) return;
 		document.getElementById('adminEditUserId').value = p.id;
+		document.getElementById('adminEditUserIdShown').value = p.id;
+		document.getElementById('adminEditUserPinNow').textContent = p.pin != null && String(p.pin) !== '' ? String(p.pin) : '—';
 		document.getElementById('adminEditUserName').value = p.name || '';
 		document.getElementById('adminEditUserEmail').value = p.email || '';
 		document.getElementById('adminEditUserJoinDate').value = p.join_date ? String(p.join_date).slice(0, 10) : '';
