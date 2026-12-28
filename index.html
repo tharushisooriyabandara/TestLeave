@@ -238,6 +238,9 @@
 		#worksheetTable th { text-align: left; padding: 0.5rem; background: var(--primary-light); border-bottom: 1px solid var(--border); }
 		#worksheetTable td { padding: 0.45rem 0.5rem; border-bottom: 1px solid #eee; vertical-align: top; }
 		#worksheetTable td.result { color: #444; font-size: 0.82rem; }
+		.ws-h { margin: 1rem 0 0.4rem; font-size: 0.95rem; color: var(--primary, #003366); }
+		.ws-report { margin-top: 0.6rem; padding: 0.6rem 0.75rem; border-radius: 6px; background: #f1f5f9; font-size: 0.85rem; line-height: 1.5; }
+		.ws-noemail { color: #b91c1c; }
 		.type-pending { color: #b45309; font-weight: 600; }
 		.cal-hol-dots i.merc, .cal-legend i.merc { background: #c62828; }
 		.cal-legend i.poya, .cal-legend i.merc { border-radius: 50%; }
@@ -451,6 +454,14 @@
 		<h3>Worksheet sync</h3>
 		<p class="sub" style="margin-top:-0.5rem;">Leave marked in a linked worksheet is copied into Leave Logs every morning, or straight away with <strong>Sync now</strong>. The person then gets an email to choose the leave type. Leave already entered in the app for that day is left as it is. The sheet must be shared as "Anyone with the link can view".</p>
 		<div class="mail-warn" id="worksheetWarn" style="display:none;">Email sending isn't set up on the server yet, so leave will be copied but no "Which leave type?" emails will be sent.</div>
+		<h4 class="ws-h">Everyone at once</h4>
+		<div class="form-row">
+			<label for="worksheetAllUrl">Shared spreadsheet link: each employee is matched to the tab with their name</label>
+			<input type="url" id="worksheetAllUrl" maxlength="500" placeholder="https://docs.google.com/spreadsheets/d/…/edit?usp=sharing" style="max-width:none;width:100%;">
+		</div>
+		<button type="button" class="btn btn-primary" id="worksheetAllBtn">Link &amp; sync everyone</button>
+		<div id="worksheetAllResult" class="ws-report" style="display:none;"></div>
+		<h4 class="ws-h">One employee</h4>
 		<div class="mail-form">
 			<div class="form-row">
 				<label for="worksheetUser">Employee</label>
@@ -465,7 +476,7 @@
 			<label for="worksheetUrl">Worksheet link (the shared spreadsheet link: the employee's tab is found by their name)</label>
 			<input type="url" id="worksheetUrl" maxlength="500" placeholder="https://docs.google.com/spreadsheets/d/…/edit?usp=sharing" style="max-width:none;width:100%;">
 		</div>
-		<button type="button" class="btn btn-primary" id="worksheetSaveBtn">Save link</button>
+		<button type="button" class="btn btn-ghost" id="worksheetSaveBtn">Save link</button>
 		<table id="worksheetTable">
 			<thead><tr><th>Employee</th><th>Last sync</th><th></th></tr></thead>
 			<tbody id="worksheetTableBody"><tr><td colspan="3" class="sub">Loading…</td></tr></tbody>
@@ -1973,12 +1984,15 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		}
 		worksheetLinks = (data && data.links) || [];
 		document.getElementById('worksheetWarn').style.display = data && data.configured ? 'none' : '';
+		const allUrl = document.getElementById('worksheetAllUrl');
+		const shared = worksheetLinks.map(l => l.sheet_url).find(u => u && !/[#?&]gid=\d+/.test(u));
+		if (!allUrl.value && shared) allUrl.value = shared;
 		if (!worksheetLinks.length) {
 			tbody.innerHTML = '<tr><td colspan="3" class="sub">No worksheets linked yet. Link one above.</td></tr>';
 			return;
 		}
 		tbody.innerHTML = worksheetLinks.map(l =>
-			'<tr><td><strong>' + escHtml(l.name || l.user_id) + '</strong><br><span class="sub">' + escHtml(l.email) + '</span><br>' +
+			'<tr><td><strong>' + escHtml(l.name || l.user_id) + '</strong><br>' + (l.email ? '<span class="sub">' + escHtml(l.email) + '</span>' : '<span class="ws-noemail">No email yet: click Edit to add one</span>') + '<br>' +
 			'<a href="' + escHtml(l.sheet_url) + '" target="_blank" rel="noopener" class="sub">Open worksheet</a></td>' +
 			'<td class="result">' + escHtml(fmtSyncTime(l.last_sync_at)) + (l.last_result ? '<br>' + escHtml(l.last_result) : '') + '</td>' +
 			'<td style="white-space:nowrap;text-align:right;">' +
@@ -2026,6 +2040,36 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				await refreshWorksheetList();
 			};
 		});
+	}
+
+	async function syncAllWorksheets() {
+		const url = document.getElementById('worksheetAllUrl').value.trim();
+		if (!/docs\.google\.com\/spreadsheets\/d\//.test(url)) { showToast('Paste the shared Google Sheets link.', true); return; }
+		const btn = document.getElementById('worksheetAllBtn'), box = document.getElementById('worksheetAllResult');
+		btn.disabled = true;
+		btn.textContent = 'Syncing everyone…';
+		box.style.display = 'none';
+		try {
+			const r = await apiFetch('/worksheets/sync-all', { method: 'POST', body: JSON.stringify({ sheet_url: url }) });
+			const sent = (r.emails || []).filter(x => x.status === 'sent').length;
+			const lines = ['<strong>Synced ' + r.synced + ' employee' + (r.synced === 1 ? '' : 's') + '.</strong>' +
+				(r.newlyLinked.length ? ' Newly linked: ' + escHtml(r.newlyLinked.join(', ')) + '.' : '') +
+				(sent ? ' Leave details email sent to ' + sent + '.' : '')];
+			if (r.failed.length) lines.push('<span class="ws-noemail">Failed: ' + r.failed.map(f => escHtml(f.name + ' (' + f.error + ')')).join('; ') + '</span>');
+			if (r.noEmail.length) lines.push('<span class="ws-noemail">No email yet (leave is copied, but no email is sent until you add one with Edit): ' + escHtml(r.noEmail.join(', ')) + '</span>');
+			if (r.ambiguous.length) lines.push('Not linked, more than one employee matches the tab: ' + escHtml(r.ambiguous.join('; ')));
+			if (r.noTab.length) lines.push('No tab with their name: ' + escHtml(r.noTab.join(', ')));
+			if (r.unusedTabs.length) lines.push('Tabs with no matching employee: ' + escHtml(r.unusedTabs.join(', ')));
+			box.innerHTML = lines.join('<br>');
+			box.style.display = '';
+			await refreshTable();
+			loadCalendarData(true);
+		} catch (err) {
+			showToast('Sync failed: ' + err.message, true);
+		}
+		btn.disabled = false;
+		btn.textContent = 'Link & sync everyone';
+		await refreshWorksheetList();
 	}
 
 	async function saveWorksheetLink() {
@@ -3847,6 +3891,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('worksheetBtn').onclick = () => openWorksheetModal(true);
 		document.getElementById('worksheetCloseBtn').onclick = () => openWorksheetModal(false);
 		document.getElementById('worksheetSaveBtn').onclick = saveWorksheetLink;
+		document.getElementById('worksheetAllBtn').onclick = syncAllWorksheets;
 		document.getElementById('worksheetUser').onchange = function() {
 			const l = worksheetLinks.find(x => x.user_id === this.value);
 			if (l) { document.getElementById('worksheetEmail').value = l.email; document.getElementById('worksheetUrl').value = l.sheet_url; }

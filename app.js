@@ -335,6 +335,68 @@ app.put('/api/worksheets/:userId', async (req, res) => {
 	res.json({ user_id: req.params.userId });
 });
 
+/** Syncs links a few at a time; failures are saved on the link and returned, not thrown. */
+async function syncLinks(links, cache) {
+	const out = [];
+	let next = 0;
+	async function worker() {
+		while (next < links.length) {
+			const link = links[next++];
+			try { out.push(await worksheets.syncOne(pool, link, ensureLeaveTypes, cache)); } catch (err) {
+				await pool.query('UPDATE worksheet_links SET last_sync_at = NOW(), last_result = ? WHERE user_id = ?', ['Failed: ' + err.message, link.user_id]);
+				out.push({ user_id: link.user_id, error: err.message });
+			}
+		}
+	}
+	await Promise.all(Array.from({ length: Math.min(5, links.length) }, worker));
+	return out;
+}
+
+// Admin "Link & sync everyone": with a shared spreadsheet link, links every employee whose name matches
+// a tab, then syncs every linked worksheet at once. Emails go only about newly found days.
+app.post('/api/worksheets/sync-all', async (req, res) => {
+	const sheetUrl = String((req.body && req.body.sheet_url) || '').trim();
+	const cache = new Map();
+	const report = { newlyLinked: [], noTab: [], unusedTabs: [], ambiguous: [] };
+	if (sheetUrl) {
+		if (!worksheets.sheetId(sheetUrl)) throw badRequest('That is not a Google Sheets link');
+		const shared = sheetUrl.replace(/[#?].*$/, '') + '?usp=sharing'; // the whole spreadsheet, not one tab
+		const tabs = await worksheets.listTabs(shared, cache);
+		const [profiles] = await pool.query('SELECT id, name FROM leave_profiles ORDER BY name');
+		const [existing] = await pool.query('SELECT user_id, email FROM worksheet_links');
+		const emailOf = new Map(existing.map(l => [l.user_id, l.email]));
+		const recipientEmail = new Map();
+		try {
+			const [rows] = await pool.query('SELECT recipient_user_id, email FROM leave_email_recipients WHERE recipient_user_id IS NOT NULL');
+			rows.forEach(r => recipientEmail.set(r.recipient_user_id, r.email));
+		} catch { /* no leave email recipients yet */ }
+		const byTab = new Map();
+		for (const p of profiles) {
+			const tab = worksheets.matchTab(tabs, p.name);
+			if (!tab) { report.noTab.push(p.name); continue; }
+			byTab.set(tab.gid, (byTab.get(tab.gid) || []).concat({ p, tab }));
+		}
+		for (const [, list] of byTab) {
+			if (list.length > 1) { report.ambiguous.push(list[0].tab.name + ' (' + list.map(x => x.p.name).join(', ') + ')'); continue; }
+			const { p } = list[0];
+			const email = emailOf.get(p.id) || recipientEmail.get(p.id) || '';
+			await pool.query(
+				'INSERT INTO worksheet_links (user_id, email, sheet_url) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE sheet_url = VALUES(sheet_url), email = IF(email = \'\', VALUES(email), email)',
+				[p.id, email, shared]);
+			if (!emailOf.has(p.id)) report.newlyLinked.push(p.name);
+		}
+		const used = new Set(byTab.keys());
+		report.unusedTabs = tabs.filter(t => !used.has(t.gid) && !/^template$/i.test(t.name.trim())).map(t => t.name);
+	}
+	const [links] = await pool.query('SELECT l.user_id, l.email, l.sheet_url, p.name FROM worksheet_links l LEFT JOIN leave_profiles p ON p.id = l.user_id');
+	const results = await syncLinks(links, cache);
+	const names = new Map(links.map(l => [l.user_id, l.name]));
+	results.forEach(r => { r.name = names.get(r.user_id) || r.user_id; });
+	const emails = await worksheets.sendTypeQuestions(pool, baseUrl(req), null, {});
+	res.json({ ...report, synced: results.filter(r => !r.error).length, failed: results.filter(r => r.error), results,
+		noEmail: links.filter(l => !l.email).map(l => l.name || l.user_id), emails });
+});
+
 app.delete('/api/worksheets/:userId', async (req, res) => {
 	await pool.query('DELETE FROM worksheet_links WHERE user_id = ?', [req.params.userId]);
 	res.status(204).end();
@@ -384,13 +446,7 @@ app.get('/api/cron/leave-email', async (req, res) => {
 	const secret = process.env.CRON_SECRET;
 	if (secret && req.get('authorization') !== 'Bearer ' + secret) return res.status(401).json({ message: 'Unauthorized' });
 	const [links] = await pool.query('SELECT user_id, email, sheet_url FROM worksheet_links');
-	const sync = [];
-	for (const link of links) {
-		try { sync.push(await worksheets.syncOne(pool, link, ensureLeaveTypes)); } catch (err) {
-			await pool.query('UPDATE worksheet_links SET last_sync_at = NOW(), last_result = ? WHERE user_id = ?', ['Failed: ' + err.message, link.user_id]);
-			sync.push({ user_id: link.user_id, error: err.message });
-		}
-	}
+	const sync = await syncLinks(links, new Map());
 	const typeEmails = await worksheets.sendTypeQuestions(pool, baseUrl(req), null, { reminders: true });
 	const leaveEmails = emailConfigured() ? await sendLeaveEmails(pool) : { skipped: 'email not set up' };
 	res.json({ sync, typeEmails, leaveEmails });

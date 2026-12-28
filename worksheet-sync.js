@@ -68,9 +68,15 @@ const sheetId = url => (String(url).match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/)
 const hasGid = url => /[#?&]gid=\d+/.test(String(url));
 
 /** Tabs of a shared spreadsheet: [{ name, gid }], read from its public web view. */
-async function listTabs(sheetUrl) {
+async function listTabs(sheetUrl, cache) {
 	const id = sheetId(sheetUrl);
 	if (!id) throw Object.assign(new Error('That is not a Google Sheets link'), { status: 400 });
+	if (cache && cache.has(id)) return cache.get(id);
+	const tabs = await readTabs(id);
+	if (cache) cache.set(id, tabs);
+	return tabs;
+}
+async function readTabs(id) {
 	const res = await fetch('https://docs.google.com/spreadsheets/d/' + id + '/htmlview', { redirect: 'follow' });
 	const html = res.ok ? await res.text() : '';
 	const unJs = s => s.replace(/\\x([0-9a-f]{2})/gi, (m, h) => String.fromCharCode(parseInt(h, 16)))
@@ -101,9 +107,9 @@ function matchTab(tabs, name) {
  * The link to read for an employee. A link to one tab (with gid=) is used as it is. A link to the
  * whole spreadsheet finds the tab named after the employee.
  */
-async function resolveSheet(sheetUrl, employeeName) {
+async function resolveSheet(sheetUrl, employeeName, cache) {
 	if (hasGid(sheetUrl)) return { url: sheetUrl, tab: null };
-	const tabs = await listTabs(sheetUrl);
+	const tabs = await listTabs(sheetUrl, cache);
 	const tab = matchTab(tabs, employeeName);
 	if (!tab) {
 		throw new Error('No tab named after ' + (employeeName || 'this employee') + ' in the worksheet. Name their tab with their first name, ' +
@@ -204,10 +210,11 @@ function readLeave(rows) {
 // ── Syncing one person ──
 const entryId = (userId, date) => 'ws_' + userId + '_' + date;
 
-async function syncOne(pool, link, ensureLeaveTypes) {
+/** cache: optional Map shared across several syncs, so a spreadsheet's tab list is read once. */
+async function syncOne(pool, link, ensureLeaveTypes, cache) {
 	await ensureLeaveTypes();
 	const [[profile]] = await pool.query('SELECT name FROM leave_profiles WHERE id = ?', [link.user_id]);
-	const sheet = await resolveSheet(link.sheet_url, profile && profile.name);
+	const sheet = await resolveSheet(link.sheet_url, profile && profile.name, cache);
 	const rows = await fetchSheet(sheet.url);
 	const { leave, problems, minDate, maxDate } = readLeave(rows);
 	if (!minDate) throw new Error('No dated rows found. Is this the work-log tab (dates like 2026/01/02 in column A)?');
@@ -373,6 +380,7 @@ async function sendTypeQuestions(pool, baseUrl, onlyUserId, { reminders = false,
 		: await pool.query('SELECT l.user_id, l.email, p.name, p.leave_entitlements FROM worksheet_links l JOIN leave_profiles p ON p.id = l.user_id');
 	const results = [];
 	for (const link of links) {
+		if (!link.email) continue; // linked from the shared spreadsheet, email not added yet
 		const [pending] = await pool.query(
 			"SELECT e.id, e.user_id, e.`date`, e.full_or_half, r.asked_on, r.reminded_on FROM leave_entries e " +
 			"LEFT JOIN leave_type_requests r ON r.entry_id = e.id WHERE e.user_id = ? AND e.type = 'pending' " +
@@ -811,4 +819,4 @@ async function saveBulkForm(pool, body) {
 	} };
 }
 
-module.exports = { listTabs, matchTab, resolveSheet, entryId, renderBulkForm, saveBulkForm,  renderForm, saveForm,  ensureTables, syncOne, sendTypeQuestions, chooseType, readLeave, parseCsv, csvUrl };
+module.exports = { sheetId, hasGid, listTabs, matchTab, resolveSheet, entryId, renderBulkForm, saveBulkForm,  renderForm, saveForm,  ensureTables, syncOne, sendTypeQuestions, chooseType, readLeave, parseCsv, csvUrl };
