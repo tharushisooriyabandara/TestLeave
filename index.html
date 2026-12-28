@@ -447,8 +447,10 @@
 			<input type="number" id="leaveEntCasual" min="0" step="0.5" value="6">
 		</div>
 		<div class="form-row leave-ent-study">
-			<label for="leaveEntStudy">Study leave (days)</label>
-			<input type="number" id="leaveEntStudy" min="0" step="0.5" value="0">
+			<label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+				<input type="checkbox" id="leaveEntStudy" style="width:auto;margin:0;">
+				Study leave allowed <span class="sub" style="font-weight:400;">(no day limit)</span>
+			</label>
 		</div>
 		<div class="form-row">
 			<label for="leaveEntCarryAnnual">Carry annual to next year (days)</label>
@@ -606,10 +608,8 @@
 				<!-- Additional leave: study leave (with its allowance) and other additional leave (no allowance) -->
 				<div class="balance-box" id="studyBalanceBox" style="display:none;">
 					<h3>Additional Leave</h3>
-					<div class="balance-total" id="studyTotalLine">Study total: <span id="studyEntitle">—</span> days</div>
 					<div class="balance-box-inner" id="additionalCells">
 						<div class="balance-cell study-cell"><div class="label">Study used</div><div class="value" id="studyUsed">0</div></div>
-						<div class="balance-cell remain study-cell"><div class="label">Study remain</div><div class="value" id="studyRemain">—</div></div>
 						<div class="balance-cell other-cell"><div class="label">Additional used</div><div class="value" id="otherUsed">0</div></div>
 					</div>
 				</div>
@@ -1111,7 +1111,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				to: String(x.to).slice(0, 10),
 				annual: Math.max(0, Number(x.annual) || 0),
 				casual: Math.max(0, Number(x.casual != null ? x.casual : x.casualDays) || 0),
-				study: Math.max(0, Number(x.study) || 0),
+				// Study leave is on or off per year (older data stored a day count: any count means on).
+				study_on: x.study_on != null ? !!x.study_on : Number(x.study) > 0,
 				carry_annual: Math.max(0, Number(x.carry_annual) || 0)
 			}))
 			.sort((a, b) => a.from.localeCompare(b.from));
@@ -1160,7 +1161,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('leaveEntTo').value = toIso || '';
 		document.getElementById('leaveEntAnnual').value = def.annual;
 		document.getElementById('leaveEntCasual').value = def.casualDays;
-		document.getElementById('leaveEntStudy').value = list.length ? list[list.length - 1].study : 0;
+		document.getElementById('leaveEntStudy').checked = list.length ? list[list.length - 1].study_on : false;
 		document.getElementById('leaveEntCarryAnnual').value = 0;
 	}
 
@@ -1181,7 +1182,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				(idx > 0 && leaveEntCachedList[idx - 1].carry_annual
 					? ' <span class="sub">(+' + escHtml(fmtDayAmount(leaveEntCachedList[idx - 1].carry_annual)) + ' carried)</span>' : '') + '</td>' +
 			'<td style="padding:0.45rem;border-bottom:1px solid #eee;">' + escHtml(fmtDayAmount(item.casual)) + '</td>' +
-			'<td class="leave-ent-study" style="padding:0.45rem;border-bottom:1px solid #eee;">' + escHtml(fmtDayAmount(item.study)) + '</td>' +
+			'<td class="leave-ent-study" style="padding:0.45rem;border-bottom:1px solid #eee;">' + (item.study_on ? 'Yes' : '—') + '</td>' +
 			'<td style="padding:0.45rem;border-bottom:1px solid #eee;">' + (item.carry_annual ? escHtml(fmtDayAmount(item.carry_annual)) : '—') + '</td>' +
 			'<td style="padding:0.45rem;border-bottom:1px solid #eee;white-space:nowrap;">' +
 			'<button type="button" class="btn-edit leave-year-edit-btn" data-from="' + escHtml(item.from) + '">Edit</button> ' +
@@ -1207,7 +1208,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('leaveEntTo').value = item.to;
 		document.getElementById('leaveEntAnnual').value = item.annual;
 		document.getElementById('leaveEntCasual').value = item.casual;
-		document.getElementById('leaveEntStudy').value = item.study;
+		document.getElementById('leaveEntStudy').checked = item.study_on;
 		document.getElementById('leaveEntCarryAnnual').value = item.carry_annual;
 		document.getElementById('leaveEntFrom').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 	}
@@ -1319,7 +1320,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const to = document.getElementById('leaveEntTo').value.trim();
 		const annual = Number(document.getElementById('leaveEntAnnual').value);
 		const casual = Number(document.getElementById('leaveEntCasual').value);
-		const study = Number(document.getElementById('leaveEntStudy').value);
+		const studyOn = document.getElementById('leaveEntStudy').checked;
 		const carry = Number(document.getElementById('leaveEntCarryAnnual').value);
 		const editKey = document.getElementById('leaveEntEditFromKey').value.trim();
 		if (from.length < 10 || to.length < 10) {
@@ -1335,7 +1336,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			to: to.slice(0, 10),
 			annual: Math.max(0, Number.isNaN(annual) ? 0 : annual),
 			casual: Math.max(0, Number.isNaN(casual) ? 0 : casual),
-			study: Math.max(0, Number.isNaN(study) ? 0 : study),
+			study_on: studyOn,
 			carry_annual: Math.max(0, Number.isNaN(carry) ? 0 : carry)
 		};
 		try {
@@ -1372,8 +1373,8 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 
 	function getDefaultPolicyEntitlement(leaveYearNum) {
 		const n = parseInt(leaveYearNum, 10);
-		if (Number.isNaN(n) || n <= 2) return { annual: 0, casualDays: 6, studyDays: 0 };
-		return { annual: 10, casualDays: 7, studyDays: 0 };
+		if (Number.isNaN(n) || n <= 2) return { annual: 0, casualDays: 6, studyOn: false };
+		return { annual: 10, casualDays: 7, studyOn: false };
 	}
 
 	function applyProfileSession(profile) {
@@ -2132,7 +2133,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const offer = {
 			annual: ent.annual > 0 || keep === 'annual',
 			casual: ent.casualDays > 0 || keep === 'casual',
-			study: ent.studyDays > 0 || keep === 'study',
+			study: ent.studyOn || keep === 'study',
 			other: true // no allowance: always available
 		};
 		[['annual', 'leaveTypeAnnualOpt'], ['casual', 'leaveTypeCasualOpt'], ['study', 'leaveTypeStudyOpt'], ['other', 'leaveTypeOtherOpt']].forEach(([type, id]) => {
@@ -2159,7 +2160,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				carriedIn: carriedIn,
 				carriedOut: e.carry_annual,
 				casualDays: e.casual,
-				studyDays: e.study
+				studyOn: e.study_on
 			};
 		});
 	}
@@ -2312,7 +2313,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			carriedIn: Number(p.carriedIn) || 0,
 			carriedOut: Number(p.carriedOut) || 0,
 			casualDays: Number(p.casualDays),
-			studyDays: Number(p.studyDays) || 0
+			studyOn: !!p.studyOn
 		};
 	}
 	function getEntitlement(leaveYearNum) {
@@ -2324,7 +2325,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	}
 	function getEntitlementForDate(dateStr) {
 		const p = findLeavePeriodForDate(dateStr);
-		if (!p) return { annual: 0, casualDays: 6, studyDays: 0 };
+		if (!p) return { annual: 0, casualDays: 6, studyOn: false };
 		if (p.annual != null && p.casualDays != null) {
 			return entitlementFromPeriod(p);
 		}
@@ -2447,19 +2448,16 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('casualEntitle').textContent = fmtDayAmount(ent.casualDays);
 		document.getElementById('casualUsed').textContent = fmtDayAmount(casualUsedDays);
 		document.getElementById('casualRemain').textContent = fmtDayAmount(Math.max(0, ent.casualDays - casualUsedDays));
-		document.getElementById('studyEntitle').textContent = fmtDayAmount(ent.studyDays);
 		document.getElementById('studyUsed').textContent = fmtDayAmount(studyUsedDays);
-		document.getElementById('studyRemain').textContent = fmtDayAmount(Math.max(0, ent.studyDays - studyUsedDays));
 		document.getElementById('otherUsed').textContent = fmtDayAmount(otherUsedDays);
 		// The Additional Leave box holds study leave (if the year has any) and other additional
 		// leave (no allowance, so shown only once some is taken).
-		const showStudy = ent.studyDays > 0 || studyUsedDays > 0;
+		const showStudy = ent.studyOn || studyUsedDays > 0;
 		const showOther = otherUsedDays > 0;
-		document.getElementById('studyTotalLine').style.display = showStudy ? '' : 'none';
 		const addCells = document.getElementById('additionalCells');
-		addCells.querySelectorAll('.study-cell').forEach(c => { c.style.display = showStudy ? '' : 'none'; });
+		addCells.querySelector('.study-cell').style.display = showStudy ? '' : 'none';
 		addCells.querySelector('.other-cell').style.display = showOther ? '' : 'none';
-		addCells.style.gridTemplateColumns = 'repeat(' + ((showStudy ? 2 : 0) + (showOther ? 1 : 0) || 1) + ', 1fr)';
+		addCells.style.gridTemplateColumns = 'repeat(' + ((showStudy ? 1 : 0) + (showOther ? 1 : 0) || 1) + ', 1fr)';
 		// Show only the leave types this year has days for (or that were already taken).
 		const shown = [
 			['annualBalanceBox', annualTotal > 0 || annualUsed > 0],
@@ -2776,10 +2774,6 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 				}
 				if (type === 'casual' && g.sums.casualUsedDays + adding > ent.casualDays + 1e-9) {
 					showToast('Casual leave: only ' + fmtDayAmount(Math.max(0, ent.casualDays - g.sums.casualUsedDays)) + ' days remaining' + yearNote + '.', true);
-					return;
-				}
-				if (type === 'study' && g.sums.studyUsedDays + adding > ent.studyDays + 1e-9) {
-					showToast('Study leave: only ' + fmtDayAmount(Math.max(0, ent.studyDays - g.sums.studyUsedDays)) + ' days remaining' + yearNote + '.', true);
 					return;
 				}
 			}
