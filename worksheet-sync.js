@@ -315,7 +315,7 @@ function buildQuestionEmail(name, entries, baseUrl, entitlements, reminder) {
  * morning cron only, so they arrive at the same time each day), a daily reminder lists every waiting
  * day until all are filled in; an email already sent that day counts as its reminder.
  */
-async function sendTypeQuestions(pool, baseUrl, onlyUserId, { reminders = false } = {}) {
+async function sendTypeQuestions(pool, baseUrl, onlyUserId, { reminders = false, force = false } = {}) {
 	if (!emailConfigured()) return [];
 	const today = todayIso();
 	const [links] = onlyUserId
@@ -333,8 +333,9 @@ async function sendTypeQuestions(pool, baseUrl, onlyUserId, { reminders = false 
 			(!e.reminded_on || String(e.reminded_on).slice(0, 10) < today));
 		// New days found → one email listing every day still waiting (new and older ones).
 		// Otherwise, the morning run sends the daily reminder, also listing every waiting day.
-		if (!fresh.length && !due) continue;
-		const reminder = !fresh.length;
+		// force (admin clicked Sync now): always send one email listing every waiting day.
+		if (!fresh.length && !due && !force) continue;
+		const reminder = !fresh.length && !force;
 		const mail = buildQuestionEmail(link.name, pending, baseUrl, link.leave_entitlements, reminder);
 		try {
 			await getTransporter().sendMail({ from: process.env.MAIL_FROM || process.env.SMTP_USER, to: link.email, ...mail });
@@ -546,7 +547,8 @@ async function loadBulk(pool, u, s) {
 const doneScreen = (title, summary, note) => '<div class="done"><div class="tick"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>' +
 	'<h2>' + esc(title) + '</h2>' + (summary ? '<p class="sum">' + esc(summary) + '</p>' : '') + '<p class="sub">' + esc(note) + '</p></div>';
 
-/** GET: all of the person's leave days still waiting for details, in one form. */
+/** GET: all of the person's leave days still waiting for details, in one form. Days can be split
+ * across leave types: each group has its own type, dates and reason. */
 async function renderBulkForm(pool, { u, s }) {
 	const { profile, days, error } = await loadBulk(pool, u, s);
 	if (error) return shell('Link not valid', '<h2>⚠️ Link not valid</h2><p>' + esc(error) + '</p>');
@@ -558,80 +560,75 @@ async function renderBulkForm(pool, { u, s }) {
 		for (const d of days) if (!(d.year in left[t])) left[t][d.year] = await daysLeft(pool, profile.id, profile.leave_entitlements, d.date, t, '');
 	}
 	const years = [...new Set(days.map(d => d.year))];
-	const opts = ['annual', 'casual', 'study', 'other'].map(t => {
-		const allowedAny = days.some(d => d.types.includes(t));
-		const l = years.length === 1 && left[t] ? left[t][years[0]] : null;
-		const label = TYPE_LABELS[t] + ' Leave' + (!allowedAny ? ' (not available)' : l != null ? ' (' + l + ' day' + (l === 1 ? '' : 's') + ' left)' : '');
-		return '<option value="' + t + '"' + (!allowedAny ? ' disabled data-off="always"' : '') + '>' + esc(label) + '</option>';
-	}).join('');
-	const rowsHtml = days.map(d => '<div class="day" data-id="' + esc(d.id) + '" data-year="' + esc(d.year) + '" data-types="' + esc(d.types.join(',')) + '">' +
-		'<label class="chk"><input type="checkbox" checked> ' + esc(fmtShortDate(d.date)) + '</label>' +
-		'<select class="dfh">' + ['full', 'half'].concat(d.covers.length ? ['covered'] : [])
-			.map(v => '<option value="' + v + '"' + (d.fh === v ? ' selected' : '') + '>' + FH_LABELS[v] + '</option>').join('') + '</select>' +
-		'<div class="cv">' + (d.covers.length ? 'Covered by: ' + esc(d.covers.map(coverText).join('; ')) + ' · ' : '') +
-		'<a href="form?e=' + encodeURIComponent(d.id) + '&amp;s=' + sign(d.id, 'form') + '">Fill in separately</a></div></div>').join('');
+	const leftNote = ['annual', 'casual'].filter(t => years.length === 1 && left[t][years[0]] != null && days.some(d => d.types.includes(t)))
+		.map(t => TYPE_LABELS[t] + ': ' + left[t][years[0]] + ' day' + (left[t][years[0]] === 1 ? '' : 's') + ' left').join(' · ');
 	const first = String(profile.name || '').trim().split(/\s+/)[0];
-	const data = JSON.stringify({ u: profile.id, s, left }).replace(/</g, '\\u003c');
+	const data = JSON.stringify({ u: profile.id, s, left, days: days.map(d => ({
+		id: d.id, label: esc(fmtShortDate(d.date)), fh: d.fh, year: d.year, types: d.types,
+		cover: d.covers.length ? esc(d.covers.map(coverText).join('; ')) : ''
+	})) }).replace(/</g, '\\u003c');
 	return shell('Leave details', '<h2>Leave details</h2><p class="sub">' + esc((first ? first + ', ' : '') + days.length + ' leave day' + (days.length === 1 ? '' : 's') +
-		' · ' + fmtRange(days.map(d => d.date))) + '</p><form id="f">' +
-		'<label>Days <span style="font-weight:400;color:#6b7280;">(untick a day to leave it for later)</span></label><div class="days">' + rowsHtml + '</div>' +
-		'<label for="type">Type <span style="font-weight:400;color:#6b7280;">(for all ticked days)</span></label><select id="type" required><option value="" disabled selected>Choose the leave type…</option>' + opts + '</select>' +
-		'<label for="reason">Reason for leave</label><textarea id="reason" rows="3" maxlength="1000" placeholder="e.g. Medical appointment, family matter, personal work"></textarea>' +
+		' · ' + fmtRange(days.map(d => d.date))) + (leftNote ? '<br>' + esc(leftNote) : '') + '</p><form id="f">' +
+		'<div id="groups"></div>' +
+		'<button type="button" class="ghost" id="addGroup">+ Add another leave type</button> <span class="cnt" id="count"></span>' +
 		'<button type="submit" class="save" id="save">Save</button><div class="msg" id="msg"></div></form>' +
-		'<style>.days{border:1px solid #e5e7eb;border-radius:8px;padding:2px 12px}.day{display:grid;grid-template-columns:1fr 130px;gap:4px 10px;align-items:center;padding:9px 0;border-bottom:1px solid #f1f5f9}' +
-		'.day:last-child{border-bottom:0}.chk{display:flex;align-items:center;gap:8px;margin:0;color:#1f2937}.chk input{width:auto;margin:0}.day .cv{grid-column:1/3;font-size:12px;color:#6b7280}.day .cv a{color:#1d4ed8}' +
-		'.day.off .chk,.day.off .cv{opacity:.5}</style>' +
-		'<script>(function(){var D=' + data + ';var typeSel=document.getElementById("type");var rows=[].slice.call(document.querySelectorAll(".day"));' +
-		'function refresh(){var on=rows.filter(function(r){var c=r.querySelector("input").checked;r.className="day"+(c?"":" off");r.querySelector(".dfh").disabled=!c;return c;});' +
-		'var need={};on.forEach(function(r){var v=r.querySelector(".dfh").value;var n=v==="full"?1:v==="half"?0.5:0;need[r.getAttribute("data-year")]=(need[r.getAttribute("data-year")]||0)+n;});' +
-		'[].forEach.call(typeSel.options,function(o){if(!o.value||o.getAttribute("data-off")==="always")return;var t=o.value;' +
-		'var ok=on.every(function(r){return r.getAttribute("data-types").split(",").indexOf(t)>=0;});' +
-		'if(ok&&D.left[t]){Object.keys(need).forEach(function(y){var l=D.left[t][y];if(l!==null&&l!==undefined&&need[y]>l+1e-9)ok=false;});}o.disabled=!ok;});' +
-		'if(typeSel.selectedOptions[0]&&typeSel.selectedOptions[0].disabled)typeSel.value="";}' +
-		'rows.forEach(function(r){r.querySelector("input").onchange=refresh;r.querySelector(".dfh").onchange=refresh;});refresh();' +
-		'document.getElementById("f").onsubmit=function(ev){ev.preventDefault();var msg=document.getElementById("msg"),btn=document.getElementById("save");' +
-		'var days=rows.filter(function(r){return r.querySelector("input").checked;}).map(function(r){return{id:r.getAttribute("data-id"),full_or_half:r.querySelector(".dfh").value};});' +
-		'btn.disabled=true;msg.className="msg";fetch("save-bulk",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({u:D.u,s:D.s,type:typeSel.value,reason:document.getElementById("reason").value,days:days})})' +
-		'.then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j};});}).then(function(x){if(!x.ok){msg.textContent=x.j.message;msg.className="msg err";btn.disabled=false;return;}' +
-		'var card=document.querySelector(".card");card.innerHTML=\'<div class="done"><div class="tick"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div><h2>Thank you for your response</h2><p class="sum"></p><p class="sub"></p></div>\';' +
-		'card.querySelector(".sum").textContent=x.j.summary;card.querySelector(".sub").textContent=x.j.note;})' +
-		'.catch(function(){msg.textContent="Could not save. Check your connection and try again.";msg.className="msg err";btn.disabled=false;});};})();</script>');
+		'<style>.g{border:1px solid #e5e7eb;border-radius:10px;padding:12px 14px;margin-bottom:12px;background:#fbfcfe}.gh{display:flex;gap:8px;align-items:center}.gh select{flex:1;font-weight:600}' +
+		'.gx{border:0;background:none;color:#b91c1c;font-size:22px;cursor:pointer;padding:0 4px;line-height:1}.gl{font-weight:600;color:#003366;font-size:13px;margin:12px 0 6px}' +
+		'.gd{border:1px solid #e5e7eb;border-radius:8px;padding:2px 12px;background:#fff}.day{display:grid;grid-template-columns:1fr 120px;gap:4px 10px;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9}' +
+		'.day:last-child{border-bottom:0}.chk{display:flex;align-items:center;gap:8px;margin:0;color:#1f2937;font-weight:600}.chk input{width:auto;margin:0}.day .cv{grid-column:1/3;font-size:12px;color:#6b7280}' +
+		'.day.off .chk{color:#9ca3af}.cnt{font-size:13px;color:#6b7280;margin-left:6px}.ghost{margin-top:2px}</style>' +
+		'<script>window.__D=' + data + ';</script><script>' + "\n(function () {\n\tvar D = window.__D, groupsBox = document.getElementById('groups');\n\tvar LABEL = { annual: 'Annual', casual: 'Casual', study: 'Study', other: 'Additional' };\n\tfunction dayById(id) { for (var i = 0; i < D.days.length; i++) if (D.days[i].id === id) return D.days[i]; }\n\tfunction groups() { return [].slice.call(groupsBox.querySelectorAll('.g')); }\n\tfunction picked(g) {\n\t\treturn [].slice.call(g.querySelectorAll('.dchk:checked')).map(function (c) {\n\t\t\treturn { id: c.getAttribute('data-id'), full_or_half: c.closest('.day').querySelector('.dfh').value };\n\t\t});\n\t}\n\tfunction addGroup(checkAll) {\n\t\tvar g = document.createElement('div');\n\t\tg.className = 'g';\n\t\tvar opts = '<option value=\"\" disabled selected>Choose the leave type…</option>' + ['annual', 'casual', 'study', 'other'].map(function (t) {\n\t\t\tvar off = !D.days.some(function (d) { return d.types.indexOf(t) >= 0; });\n\t\t\treturn '<option value=\"' + t + '\"' + (off ? ' disabled data-off=\"always\"' : '') + '>' + LABEL[t] + ' Leave' + (off ? ' (not available)' : '') + '</option>';\n\t\t}).join('');\n\t\tg.innerHTML = '<div class=\"gh\"><select class=\"gt\">' + opts + '</select><button type=\"button\" class=\"gx\" title=\"Remove this leave type\">×</button></div>' +\n\t\t\t'<div class=\"gl\">Dates</div><div class=\"gd\">' + D.days.map(function (d) {\n\t\t\t\treturn '<div class=\"day\" data-id=\"' + d.id + '\"><label class=\"chk\"><input type=\"checkbox\" class=\"dchk\" data-id=\"' + d.id + '\"' + (checkAll ? ' checked' : '') + '> ' + d.label + '</label>' +\n\t\t\t\t\t'<select class=\"dfh\"><option value=\"full\">Full day</option><option value=\"half\">Half day</option>' + (d.cover ? '<option value=\"covered\">Covered</option>' : '') + '</select>' +\n\t\t\t\t\t(d.cover ? '<div class=\"cv\">Covered by: ' + d.cover + '</div>' : '') + '</div>';\n\t\t\t}).join('') + '</div>' +\n\t\t\t'<div class=\"gl\">Reason for leave</div><textarea class=\"gr\" rows=\"2\" maxlength=\"1000\" placeholder=\"e.g. Annual leave – USA trip\"></textarea>';\n\t\tg.querySelectorAll('.day').forEach(function (row) { row.querySelector('.dfh').value = dayById(row.getAttribute('data-id')).fh; });\n\t\tg.addEventListener('change', refresh);\n\t\tg.querySelector('.gx').onclick = function () { g.remove(); refresh(); };\n\t\tgroupsBox.appendChild(g);\n\t\trefresh();\n\t}\n\tfunction need(g, t) { // days of balance this group would use per leave year, if it were type t\n\t\tvar out = {};\n\t\tpicked(g).forEach(function (p) {\n\t\t\tvar n = p.full_or_half === 'full' ? 1 : p.full_or_half === 'half' ? 0.5 : 0, y = dayById(p.id).year;\n\t\t\tout[y] = (out[y] || 0) + n;\n\t\t});\n\t\treturn out;\n\t}\n\tfunction refresh() {\n\t\tvar gs = groups(), owner = {};\n\t\tgs.forEach(function (g) { picked(g).forEach(function (p) { if (!owner[p.id]) owner[p.id] = g; }); });\n\t\tgs.forEach(function (g, i) {\n\t\t\tg.querySelector('.gx').style.visibility = gs.length > 1 ? 'visible' : 'hidden';\n\t\t\t// A day ticked in another group is hidden here; each day belongs to one leave type.\n\t\t\tg.querySelectorAll('.day').forEach(function (row) {\n\t\t\t\tvar id = row.getAttribute('data-id'), mine = owner[id] === g || !owner[id];\n\t\t\t\trow.style.display = mine ? '' : 'none';\n\t\t\t\tvar on = row.querySelector('.dchk').checked;\n\t\t\t\trow.querySelector('.dfh').disabled = !on;\n\t\t\t\trow.classList.toggle('off', !on);\n\t\t\t});\n\t\t\tvar sel = g.querySelector('.gt');\n\t\t\t[].forEach.call(sel.options, function (o) {\n\t\t\t\tif (!o.value || o.getAttribute('data-off') === 'always') return;\n\t\t\t\tvar t = o.value, ok = picked(g).every(function (p) { return dayById(p.id).types.indexOf(t) >= 0; });\n\t\t\t\tif (ok && D.left[t]) {\n\t\t\t\t\tvar total = need(g, t);\n\t\t\t\t\tgs.forEach(function (o2) { if (o2 !== g && o2.querySelector('.gt').value === t) { var n2 = need(o2, t); for (var y in n2) total[y] = (total[y] || 0) + n2[y]; } });\n\t\t\t\t\tfor (var y in total) { var l = D.left[t][y]; if (l !== null && l !== undefined && total[y] > l + 1e-9) ok = false; }\n\t\t\t\t}\n\t\t\t\to.disabled = !ok;\n\t\t\t});\n\t\t\tif (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = '';\n\t\t});\n\t\tvar assigned = Object.keys(owner).length;\n\t\tdocument.getElementById('count').textContent = assigned + ' of ' + D.days.length + ' day' + (D.days.length === 1 ? '' : 's') + ' chosen' +\n\t\t\t(assigned < D.days.length ? ' · the rest stay waiting' : '');\n\t\tdocument.getElementById('addGroup').style.display = assigned < D.days.length ? '' : 'none';\n\t}\n\tdocument.getElementById('addGroup').onclick = function () { addGroup(false); };\n\taddGroup(true);\n\tdocument.getElementById('f').onsubmit = function (ev) {\n\t\tev.preventDefault();\n\t\tvar msg = document.getElementById('msg'), btn = document.getElementById('save');\n\t\tvar body = groups().map(function (g) { return { type: g.querySelector('.gt').value, reason: g.querySelector('.gr').value, days: picked(g) }; })\n\t\t\t.filter(function (x) { return x.days.length; });\n\t\tbtn.disabled = true; msg.className = 'msg';\n\t\tfetch('save-bulk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ u: D.u, s: D.s, groups: body }) })\n\t\t\t.then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })\n\t\t\t.then(function (x) {\n\t\t\t\tif (!x.ok) { msg.textContent = x.j.message; msg.className = 'msg err'; btn.disabled = false; return; }\n\t\t\t\tvar card = document.querySelector('.card');\n\t\t\t\tcard.innerHTML = '<div class=\"done\"><div class=\"tick\"><svg viewBox=\"0 0 52 52\"><circle cx=\"26\" cy=\"26\" r=\"24\"/><path d=\"M15 27l7 7 15-16\"/></svg></div>' +\n\t\t\t\t\t'<h2>Thank you for your response</h2><p class=\"sum\" style=\"white-space:pre-line\"></p><p class=\"sub\"></p></div>';\n\t\t\t\tcard.querySelector('.sum').textContent = x.j.summary;\n\t\t\t\tcard.querySelector('.sub').textContent = x.j.note;\n\t\t\t})\n\t\t\t.catch(function () { msg.textContent = 'Could not save. Check your connection and try again.'; msg.className = 'msg err'; btn.disabled = false; });\n\t};\n})();" + '</script>');
 }
 
-/** POST from the multi-day form: one type and reason for all ticked days, each with its own full/half/covered. */
+/** POST from the multi-day form: groups of days, each with one type and reason; each day keeps its own full/half/covered. */
 async function saveBulkForm(pool, body) {
 	const fail = message => ({ status: 400, json: { message } });
 	const { profile, days, error } = await loadBulk(pool, body && body.u, body && body.s);
 	if (error) return fail(error);
 	const byId = new Map(days.map(d => [d.id, d]));
-	const picked = (Array.isArray(body.days) ? body.days : []).map(x => ({ day: byId.get(String(x && x.id)), fh: String(x && x.full_or_half || '') }));
-	if (!picked.length) return fail('Tick at least one day.');
-	if (picked.some(p => !p.day)) return fail('Some of these days were already filled in or removed. Reload the page and try again.');
-	const type = String(body.type || '');
-	if (!TYPE_LABELS[type]) return fail('Choose the leave type.');
-	for (const p of picked) {
-		if (!['full', 'half', 'covered'].includes(p.fh) || (p.fh === 'covered' && !p.day.covers.length)) return fail('Choose full day or half day for ' + fmtLongDate(p.day.date) + '.');
-		if (!p.day.types.includes(type)) return fail(TYPE_LABELS[type] + ' leave is not available on ' + fmtLongDate(p.day.date) + '.');
+	const rawGroups = Array.isArray(body.groups) ? body.groups : [{ type: body.type, reason: body.reason, days: body.days }];
+	const groups = rawGroups.map(g => ({
+		type: String(g && g.type || ''), reason: String(g && g.reason || '').trim().slice(0, 1000) || null,
+		picked: (Array.isArray(g && g.days) ? g.days : []).map(x => ({ day: byId.get(String(x && x.id)), fh: String(x && x.full_or_half || '') }))
+	})).filter(g => g.picked.length);
+	if (!groups.length) return fail('Tick at least one day.');
+	const seen = new Set();
+	for (const g of groups) {
+		if (g.picked.some(p => !p.day)) return fail('Some of these days were already filled in or removed. Reload the page and try again.');
+		if (!TYPE_LABELS[g.type]) return fail('Choose the leave type for each group of days.');
+		for (const p of g.picked) {
+			if (seen.has(p.day.id)) return fail(fmtLongDate(p.day.date) + ' is ticked under more than one leave type.');
+			seen.add(p.day.id);
+			if (!['full', 'half', 'covered'].includes(p.fh) || (p.fh === 'covered' && !p.day.covers.length)) return fail('Choose full day or half day for ' + fmtLongDate(p.day.date) + '.');
+			if (!p.day.types.includes(g.type)) return fail(TYPE_LABELS[g.type] + ' leave is not available on ' + fmtLongDate(p.day.date) + '.');
+		}
 	}
-	// Balance per leave year (covered days use none).
+	// Balance per type and leave year, across all groups (covered days use none).
 	const need = {};
-	picked.forEach(p => { if (p.fh !== 'covered') need[p.day.year] = (need[p.day.year] || { n: 0, date: p.day.date }), need[p.day.year].n += p.fh === 'full' ? 1 : 0.5; });
-	for (const y of Object.keys(need)) {
-		const l = await daysLeft(pool, profile.id, profile.leave_entitlements, need[y].date, type, '');
-		if (l != null && need[y].n > l + 1e-9) return fail(TYPE_LABELS[type] + ' leave: only ' + l + ' day' + (l === 1 ? '' : 's') + ' left, but ' + need[y].n + ' ticked.');
+	groups.forEach(g => g.picked.forEach(p => {
+		if (p.fh === 'covered') return;
+		const k = g.type + '|' + p.day.year;
+		need[k] = need[k] || { type: g.type, n: 0, date: p.day.date };
+		need[k].n += p.fh === 'full' ? 1 : 0.5;
+	}));
+	for (const k of Object.keys(need)) {
+		const { type, n, date } = need[k];
+		const l = await daysLeft(pool, profile.id, profile.leave_entitlements, date, type, '');
+		if (l != null && n > l + 1e-9) return fail(TYPE_LABELS[type] + ' leave: only ' + l + ' day' + (l === 1 ? '' : 's') + ' left, but ' + n + ' chosen.');
 	}
-	const reason = String(body.reason || '').trim().slice(0, 1000) || null;
-	for (const p of picked) {
+	for (const g of groups) for (const p of g.picked) {
 		await pool.query('UPDATE leave_entries SET type = ?, full_or_half = ?, cover_details = ?, notes = ? WHERE id = ?',
-			[type, p.fh, JSON.stringify(p.fh === 'covered' ? p.day.covers : []), reason, p.day.id]);
+			[g.type, p.fh, JSON.stringify(p.fh === 'covered' ? p.day.covers : []), g.reason, p.day.id]);
 		await pool.query('DELETE FROM leave_type_requests WHERE entry_id = ?', [p.day.id]);
 	}
-	const dates = picked.map(p => p.day.date).sort();
-	const total = picked.reduce((s, p) => s + (p.fh === 'half' ? 0.5 : 1), 0);
-	const rest = days.length - picked.length;
+	const lines = groups.map(g => {
+		const total = g.picked.reduce((s, p) => s + (p.fh === 'half' ? 0.5 : 1), 0);
+		return TYPE_LABELS[g.type] + ' Leave · ' + total + ' day' + (total === 1 ? '' : 's') + ' · ' + fmtRange(g.picked.map(p => p.day.date).sort());
+	});
+	const rest = days.length - seen.size;
 	return { status: 200, json: {
 		message: 'Saved.',
-		summary: TYPE_LABELS[type] + ' Leave · ' + total + ' day' + (total === 1 ? '' : 's') + ' · ' + fmtRange(dates),
+		summary: lines.join('\n'),
 		note: 'Your leave details are saved in Leave Logs. ' + (rest ? rest + ' day' + (rest === 1 ? ' is' : 's are') + ' still waiting: open the link in your email again to fill ' + (rest === 1 ? 'it' : 'them') + ' in.' : 'You can close this page.')
 	} };
 }

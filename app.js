@@ -339,7 +339,7 @@ app.post('/api/worksheets/:userId/sync', async (req, res) => {
 		await pool.query('UPDATE worksheet_links SET last_sync_at = NOW(), last_result = ? WHERE user_id = ?', ['Failed: ' + err.message, link.user_id]);
 		throw Object.assign(err, { status: err.status || 400 });
 	}
-	result.emails = await worksheets.sendTypeQuestions(pool, baseUrl(req), link.user_id);
+	result.emails = await worksheets.sendTypeQuestions(pool, baseUrl(req), link.user_id, { force: true });
 	res.json(result);
 });
 
