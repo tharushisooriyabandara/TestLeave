@@ -83,6 +83,28 @@ app.delete('/api/profiles/:id', async (req, res) => {
 });
 
 // ── Leave entries ───────────────────────────────────────────────
+// Databases created before "Other" leave only allow annual/casual/study: widen the type
+// check on first write, so no manual migration is needed (same as npm run migrate-other-leave).
+const LEAVE_TYPE_CHECK = "CHECK (type IN ('annual', 'casual', 'study', 'other'))";
+let leaveTypesReady = null;
+function ensureLeaveTypes() {
+	if (!leaveTypesReady) {
+		leaveTypesReady = (async () => {
+			const [[row]] = await pool.query('SHOW CREATE TABLE leave_entries');
+			const ddl = row['Create Table'];
+			if (/leave_entries_type_chk/.test(ddl) && !/'other'/.test(ddl)) {
+				await pool.query('ALTER TABLE leave_entries DROP CONSTRAINT leave_entries_type_chk');
+				await pool.query('ALTER TABLE leave_entries ADD CONSTRAINT leave_entries_type_chk ' + LEAVE_TYPE_CHECK);
+			}
+		})().catch(err => { leaveTypesReady = null; throw err; }); // retry next time if it failed
+	}
+	return leaveTypesReady;
+}
+app.use('/api/entries', async (req, res, next) => {
+	if (req.method === 'GET') return next();
+	try { await ensureLeaveTypes(); next(); } catch (err) { next(err); }
+});
+
 app.get('/api/entries', async (req, res) => {
 	// Without user_id, returns every user's entries in the range (team leave calendar).
 	const { user_id, from, to } = req.query;

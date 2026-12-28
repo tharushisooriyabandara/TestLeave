@@ -42,6 +42,7 @@ New features sometimes need a database change. On a database created before the 
 | Command | Adds |
 |---|---|
 | `npm run migrate-company-holidays` | Company holidays that admins add and everyone's calendar shows (optional: the server also creates this table the first time it is used) |
+| `npm run migrate-other-leave` | "Other" leave type, with no allowance (optional: the server also does this on the first leave save) |
 
 A database created with `npm run setup-db` after the change already has it.
 

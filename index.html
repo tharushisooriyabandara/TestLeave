@@ -472,6 +472,7 @@
 					<option value="annual" id="leaveTypeAnnualOpt">Annual Leave</option>
 					<option value="casual" id="leaveTypeCasualOpt" selected>Casual Leave</option>
 					<option value="study" id="leaveTypeStudyOpt" hidden disabled>Study Leave</option>
+					<option value="other" id="leaveTypeOtherOpt">Other Leave</option>
 				</select>
 			</div>
 			<div class="form-row">
@@ -608,6 +609,13 @@
 					<div class="balance-box-inner">
 						<div class="balance-cell"><div class="label">Used</div><div class="value" id="studyUsed">0</div></div>
 						<div class="balance-cell remain"><div class="label">Remain</div><div class="value" id="studyRemain">—</div></div>
+					</div>
+				</div>
+				<div class="balance-box" id="otherBalanceBox" style="display:none;">
+					<h3>Other Leave</h3>
+					<div class="balance-total">No allowance: leave not covered by the types above</div>
+					<div class="balance-box-inner">
+						<div class="balance-cell"><div class="label">Used</div><div class="value" id="otherUsed">0</div></div>
 					</div>
 				</div>
 			</div>
@@ -2129,14 +2137,15 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const offer = {
 			annual: ent.annual > 0 || keep === 'annual',
 			casual: ent.casualDays > 0 || keep === 'casual',
-			study: ent.studyDays > 0 || keep === 'study'
+			study: ent.studyDays > 0 || keep === 'study',
+			other: true // no allowance: always available
 		};
-		[['annual', 'leaveTypeAnnualOpt'], ['casual', 'leaveTypeCasualOpt'], ['study', 'leaveTypeStudyOpt']].forEach(([type, id]) => {
+		[['annual', 'leaveTypeAnnualOpt'], ['casual', 'leaveTypeCasualOpt'], ['study', 'leaveTypeStudyOpt'], ['other', 'leaveTypeOtherOpt']].forEach(([type, id]) => {
 			const opt = document.getElementById(id);
 			opt.hidden = opt.disabled = !offer[type];
 		});
 		if (!offer[sel.value]) {
-			const first = ['casual', 'annual', 'study'].find(t => offer[t]);
+			const first = ['casual', 'annual', 'study', 'other'].find(t => offer[t]);
 			if (first) sel.value = first;
 		}
 	}
@@ -2423,7 +2432,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const ent = summaryPeriod && fromDate === summaryPeriod.from && toDate === summaryPeriod.to
 			? getEntitlement(summaryPeriod.leaveYearNum)
 			: getEntitlementForDate(fromDate);
-		const { annualUsed, casualUsedDays, studyUsedDays } = sumUsageFromEntries(entries);
+		const { annualUsed, casualUsedDays, studyUsedDays, otherUsedDays } = sumUsageFromEntries(entries);
 		const rangeYmd = fromDate.replace(/-/g, '/') + ' - ' + toDate.replace(/-/g, '/');
 		document.getElementById('periodRange').textContent = rangeYmd;
 		const prd = document.getElementById('periodRangeDisplay');
@@ -2446,11 +2455,14 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('studyEntitle').textContent = fmtDayAmount(ent.studyDays);
 		document.getElementById('studyUsed').textContent = fmtDayAmount(studyUsedDays);
 		document.getElementById('studyRemain').textContent = fmtDayAmount(Math.max(0, ent.studyDays - studyUsedDays));
+		document.getElementById('otherUsed').textContent = fmtDayAmount(otherUsedDays);
 		// Show only the leave types this year has days for (or that were already taken).
+		// Other leave has no allowance, so it shows only once some is taken.
 		const shown = [
 			['annualBalanceBox', annualTotal > 0 || annualUsed > 0],
 			['casualBalanceBox', ent.casualDays > 0 || casualUsedDays > 0],
-			['studyBalanceBox', ent.studyDays > 0 || studyUsedDays > 0]
+			['studyBalanceBox', ent.studyDays > 0 || studyUsedDays > 0],
+			['otherBalanceBox', otherUsedDays > 0]
 		];
 		shown.forEach(([id, show]) => { document.getElementById(id).style.display = show ? '' : 'none'; });
 		document.getElementById('noLeaveAllocatedMsg').style.display = shown.some(x => x[1]) ? 'none' : '';
@@ -2468,15 +2480,16 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 	}
 
 	function sumUsageFromEntries(entries, excludeId) {
-		let annualUsed = 0, casualUsedDays = 0, studyUsedDays = 0;
+		let annualUsed = 0, casualUsedDays = 0, studyUsedDays = 0, otherUsedDays = 0;
 		(entries || []).forEach(e => {
 			if (excludeId && e.id === excludeId) return;
 			if (e.full_or_half === 'covered') return;
 			if (e.type === 'annual') annualUsed += (e.full_or_half === 'full' ? 1 : 0.5);
 			else if (e.type === 'casual') casualUsedDays += (e.full_or_half === 'full' ? 1 : 0.5);
 			else if (e.type === 'study') studyUsedDays += (e.full_or_half === 'full' ? 1 : 0.5);
+			else if (e.type === 'other') otherUsedDays += (e.full_or_half === 'full' ? 1 : 0.5);
 		});
-		return { annualUsed, casualUsedDays, studyUsedDays };
+		return { annualUsed, casualUsedDays, studyUsedDays, otherUsedDays };
 	}
 
 	// ── Render list ────────────────────────────────────────────────
@@ -2534,7 +2547,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const pageItems = sorted.slice((listState.page - 1) * LIST_PAGE_SIZE, listState.page * LIST_PAGE_SIZE);
 		renderListPager(sorted.length);
 		tbody.innerHTML = pageItems.map(e => {
-			const typeLabel = e.type === 'annual' ? 'Annual' : e.type === 'study' ? 'Study' : 'Casual';
+			const typeLabel = e.type === 'annual' ? 'Annual' : e.type === 'study' ? 'Study' : e.type === 'other' ? 'Other' : 'Casual';
 			const fullHalf = e.full_or_half === 'full' ? 'Full' : e.full_or_half === 'half' ? 'Half' : 'Covered';
 			const dayAmt = entryLeaveDaysDisplay(e);
 			const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');

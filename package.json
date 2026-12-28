@@ -11,6 +11,7 @@
     "migrate-entry-note": "node scripts/migrate-entry-note.js",
     "migrate-cover-details": "node scripts/migrate-cover-details.js",
     "migrate-company-holidays": "node scripts/migrate-company-holidays.js",
+    "migrate-other-leave": "node scripts/migrate-other-leave.js",
     "import-supabase": "node scripts/import-from-supabase.js",
     "import-backup": "node scripts/import-pg-backup.js"
   },

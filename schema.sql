@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS leave_entries (
 	KEY leave_entries_user_date_idx (user_id, `date`),
 	CONSTRAINT leave_entries_user_fk FOREIGN KEY (user_id)
 		REFERENCES leave_profiles (id) ON DELETE CASCADE,
-	CONSTRAINT leave_entries_type_chk CHECK (type IN ('annual', 'casual', 'study')),
+	CONSTRAINT leave_entries_type_chk CHECK (type IN ('annual', 'casual', 'study', 'other')),
 	CONSTRAINT leave_entries_full_or_half_chk CHECK (full_or_half IN ('full', 'half', 'covered'))
 ) ENGINE=InnoDB;
 
