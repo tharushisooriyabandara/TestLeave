@@ -139,8 +139,24 @@ const isTime = s => new RegExp('^\\d{1,2}[.:]\\d{2}(?:[.:]\\d{2})?\\s*' + AMPM +
  */
 // Power outages / power cuts are not leave, even when written as "Power Outage Leave".
 const POWER_CUT = /power[\s-]*(outage|cut|failure)|powercut/i;
+// A covering day's note mentions cover before the leave ("Covered full day for Dec 21 leave",
+// "Work Coverage for Leave Taken on 03 June") or says "leave cover". A leave note says leave first
+// and may then say how it is covered ("Leave (Half-day) - covered on 13th Dec 2026").
+function isLeaveLine(line) {
+	const m = /\bleaves?\b/i.exec(line);
+	if (!m || POWER_CUT.test(line)) return false;
+	if (/cover/i.test(line.slice(0, m.index))) return false;
+	return !/\bleaves?\s+cover/i.test(line);
+}
 function isLeaveNote(cell) {
-	return String(cell || '').split(/\n/).some(line => /\bleaves?\b/i.test(line) && !/cover/i.test(line) && !POWER_CUT.test(line));
+	return String(cell || '').split(/\n/).some(isLeaveLine);
+}
+// Task descriptions mention leave in other senses ("Bay Leaves menu update", "Leave at my door"), so there
+// a line counts only when it starts with the leave ("Leave (Half-day) - …", "On leave", "Exam leave"),
+// or says they had to leave early.
+const LEAVE_FIRST = /^[\s\-–•*]*(?:(?:on|half[\s-]*day|full[\s-]*day|exam|sick|medical|annual|casual|study|personal|unpaid|compensatory|short|special)\s+)*leaves?\b/i;
+function isTaskLeaveNote(cell) {
+	return String(cell || '').split(/\n/).some(line => isLeaveLine(line) && (LEAVE_FIRST.test(line) || /\bleave\s+early\b/i.test(line)));
 }
 const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 const pad = n => String(n).padStart(2, '0');
@@ -180,7 +196,7 @@ function dmyIso(a, b, y, order) {
 function dateOrder(rows) {
 	let dmy = 0, mdy = 0;
 	for (const r of rows) {
-		const m = String(r[0] || '').trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+		const m = String(r[0] || '').trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})\b/);
 		if (!m) continue;
 		if (Number(m[1]) > 12) dmy++;
 		if (Number(m[2]) > 12) mdy++;
@@ -188,13 +204,17 @@ function dateOrder(rows) {
 	return dmy > mdy ? 'dmy' : 'mdy';
 }
 
-/** Column A date: "2026/01/02", "2026-01-02", or "1/2/2026" read with the sheet's order. */
+/**
+ * Column A date: "2026/01/02", "2026-01-02", or "1/2/2026" read with the sheet's order. Text after the
+ * date ("2026/06/03 - Leave") is returned as rest. Null when the cell doesn't start with a date.
+ */
 function rowDate(cell, order) {
 	const v = String(cell || '').trim();
-	let m = v.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/);
-	if (m) return dmyIso(m[3], m[2], m[1], 'dmy');
-	m = v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
-	return m ? dmyIso(m[1], m[2], m[3], order) : null;
+	let m = v.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})(?![\d\/-])\s*[-–:,]?\s*([\s\S]*)$/);
+	if (m) { const date = dmyIso(m[3], m[2], m[1], 'dmy'); return date && { date, rest: m[4].trim() }; }
+	m = v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})(?![\d\/.-])\s*[-–:,]?\s*([\s\S]*)$/);
+	if (m) { const date = dmyIso(m[1], m[2], m[3], order); return date && { date, rest: m[4].trim() }; }
+	return null;
 }
 
 /** Cover days written in a leave note. Returns { covers, unreadable }. */
@@ -204,6 +224,12 @@ function parseCovers(note, leaveIso, order) {
 	for (const line of lines) {
 		const dates = [];
 		for (const m of line.matchAll(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/g)) dates.push(m[1] + '-' + pad(m[2]) + '-' + pad(m[3]));
+		// "17th October 2026", "13th Dec 2026", "03 June" (no year: the nearest one)
+		for (const m of line.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s+(\d{4}))?/gi)) {
+			const mo = MONTHS[m[2].toLowerCase()], d = Number(m[1]);
+			const iso = m[3] ? dmyIso(d, mo, m[3], 'dmy') : nearestYear(mo, d, leaveIso);
+			if (iso) dates.push(iso);
+		}
 		for (const m of line.matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b/gi)) {
 			dates.push(nearestYear(MONTHS[m[1].toLowerCase()], Number(m[2]), leaveIso));
 		}
@@ -227,18 +253,28 @@ function readLeave(rows) {
 	const order = dateOrder(rows);
 	const seen = new Set();
 	let minDate = null, maxDate = null;
+	// A day is its dated row plus the rows under it with nothing in column A (more tasks for that day).
+	const days = [];
+	let day = null;
 	for (const r of rows) {
-		const date = rowDate(r[0], order);
-		if (!date) continue;
+		const d = rowDate(r[0], order);
+		if (d) { day = { date: d.date, rest: d.rest, row: r, more: [] }; days.push(day); continue; }
+		const a = String(r[0] || '').trim();
+		if (!a) { if (day) day.more.push(...r.slice(1).map(String)); continue; }
+		day = null; // a heading such as "SPRINT 12" or a holiday line ends the day
+		if (isLeaveNote(a)) problems.push('leave note without a date, not copied: "' + a.replace(/\s+/g, ' ') + '"');
+	}
+	for (const { date, rest, row: r, more } of days) {
 		if (!minDate || date < minDate) minDate = date;
 		if (!maxDate || date > maxDate) maxDate = date;
 		const login = String(r[1] || '');
 		const workTimes = [2, 3, 4, 5, 6].some(i => isTime(r[i])) || isTime(login);
-		// The Log-in Time cell first, then any other column (e.g. Task Description).
-		const note = isLeaveNote(login) ? login : r.slice(2).map(String).find(isLeaveNote);
+		// Text after the date ("2026/06/03 - Leave"), then the Log-in Time cell, then any other column
+		// (e.g. Task Description), then the rows under it.
+		const note = [rest, login].find(isLeaveNote) || [...r.slice(2).map(String), ...more].find(isTaskLeaveNote);
 		if (!note) continue;
 		// "half day" / "full day" in the note decides; otherwise work times in the row mean a half day.
-		const leaveLine = note.split('\n').find(line => /\bleaves?\b/i.test(line) && !/cover/i.test(line) && !POWER_CUT.test(line)) || note;
+		const leaveLine = note.split('\n').find(isLeaveLine) || note;
 		const half = /half/i.test(leaveLine) ? true : /full/i.test(leaveLine) ? false : workTimes;
 		if (seen.has(date)) { problems.push(date + ': written on more than one row, only the first is used'); continue; }
 		seen.add(date);
