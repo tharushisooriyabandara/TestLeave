@@ -118,14 +118,20 @@ function buildEmail(recipient, day, leave, covering) {
 	const text = [greet, '', intro, '',
 		'On Leave Today', '', ...textList(leaveLines), '',
 		'Covering Today', '', ...textList(coverLines)].join('\n');
+	// Colours are set on every line, on a white table: some email apps (dark mode, Outlook)
+	// drop or invert colours inherited from an outer box, which turned text white.
+	const TEXT = 'color:#1f2937;font-family:Segoe UI,Arial,sans-serif;font-size:14px;line-height:1.5;';
+	const p = (s, extra) => '<p style="margin:0 0 0.75rem;' + TEXT + (extra || '') + '">' + esc(s) + '</p>';
 	const list = lines => lines.length
-		? lines.map(l => '<p style="margin:0.35rem 0;">' + esc(l) + '</p>').join('')
-		: '<p style="margin:0.35rem 0;color:#777;">No one</p>';
-	const html = '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1f2937;max-width:560px;">' +
-		'<p style="margin-top:0;">' + esc(greet) + '</p><p>' + esc(intro) + '</p>' +
-		'<h3 style="color:#b4235a;font-size:15px;margin:1.25rem 0 0.5rem;">On Leave Today</h3>' + list(leaveLines) +
-		'<h3 style="color:#15803d;font-size:15px;margin:1.25rem 0 0.5rem;">Covering Today</h3>' + list(coverLines) +
-		'</div>';
+		? lines.map(l => p(l, 'margin:0 0 0.35rem;')).join('')
+		: p('No one', 'margin:0 0 0.35rem;color:#6b7280;');
+	const h3 = (s, color) => '<h3 style="margin:1.25rem 0 0.5rem;font-family:Segoe UI,Arial,sans-serif;font-size:15px;color:' + color + ';">' + esc(s) + '</h3>';
+	const html = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background:#ffffff;">' +
+		'<tr><td style="padding:16px;background:#ffffff;' + TEXT + '"><div style="max-width:560px;">' +
+		p(greet) + p(intro) +
+		h3('On Leave Today', '#b4235a') + list(leaveLines) +
+		h3('Covering Today', '#15803d') + list(coverLines) +
+		'</div></td></tr></table>';
 	return { subject, text, html };
 }
 
