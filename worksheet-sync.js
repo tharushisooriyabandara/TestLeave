@@ -156,6 +156,8 @@ async function syncOne(pool, link, ensureLeaveTypes) {
 	const rows = await fetchSheet(link.sheet_url);
 	const { leave, problems, minDate, maxDate } = readLeave(rows);
 	if (!minDate) throw new Error('No dated rows found. Is this the work-log tab (dates like 2026/01/02 in column A)?');
+	// Earlier versions labelled copied leave "From worksheet": clear that note.
+	await pool.query("UPDATE leave_entries SET extra_note = NULL WHERE user_id = ? AND id LIKE 'ws\\_%' AND extra_note = 'From worksheet'", [link.user_id]);
 	const [existing] = await pool.query(
 		'SELECT id, `date`, type, full_or_half, cover_details FROM leave_entries WHERE user_id = ? AND `date` BETWEEN ? AND ?',
 		[link.user_id, minDate, maxDate]);
@@ -173,7 +175,7 @@ async function syncOne(pool, link, ensureLeaveTypes) {
 		if (!old) {
 			await pool.query('INSERT INTO leave_entries SET ?', [{
 				id, user_id: link.user_id, type: 'pending', date: l.date, full_or_half: fullOrHalf,
-				cover_details: covers, extra_note: 'From worksheet'
+				cover_details: covers
 			}]);
 			added++;
 		} else {
