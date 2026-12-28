@@ -472,7 +472,7 @@
 					<option value="annual" id="leaveTypeAnnualOpt">Annual Leave</option>
 					<option value="casual" id="leaveTypeCasualOpt" selected>Casual Leave</option>
 					<option value="study" id="leaveTypeStudyOpt" hidden disabled>Study Leave</option>
-					<option value="other" id="leaveTypeOtherOpt">Other Leave</option>
+					<option value="other" id="leaveTypeOtherOpt">Non-Covered Leave</option>
 				</select>
 			</div>
 			<div class="form-row">
@@ -612,8 +612,7 @@
 					</div>
 				</div>
 				<div class="balance-box" id="otherBalanceBox" style="display:none;">
-					<h3>Other Leave</h3>
-					<div class="balance-total">No allowance: leave not covered by the types above</div>
+					<h3>Non-Covered Leave</h3>
 					<div class="balance-box-inner">
 						<div class="balance-cell"><div class="label">Used</div><div class="value" id="otherUsed">0</div></div>
 					</div>
@@ -2547,7 +2546,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const pageItems = sorted.slice((listState.page - 1) * LIST_PAGE_SIZE, listState.page * LIST_PAGE_SIZE);
 		renderListPager(sorted.length);
 		tbody.innerHTML = pageItems.map(e => {
-			const typeLabel = e.type === 'annual' ? 'Annual' : e.type === 'study' ? 'Study' : e.type === 'other' ? 'Other' : 'Casual';
+			const typeLabel = e.type === 'annual' ? 'Annual' : e.type === 'study' ? 'Study' : e.type === 'other' ? 'Non-Covered' : 'Casual';
 			const fullHalf = e.full_or_half === 'full' ? 'Full' : e.full_or_half === 'half' ? 'Half' : 'Covered';
 			const dayAmt = entryLeaveDaysDisplay(e);
 			const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
