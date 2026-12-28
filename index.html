@@ -603,18 +603,14 @@
 						<div class="balance-cell remain"><div class="label">Remain</div><div class="value" id="casualRemain">—</div></div>
 					</div>
 				</div>
+				<!-- Additional leave: study leave (with its allowance) and other additional leave (no allowance) -->
 				<div class="balance-box" id="studyBalanceBox" style="display:none;">
-					<h3>Study Leave</h3>
-					<div class="balance-total">Total: <span id="studyEntitle">—</span> days</div>
-					<div class="balance-box-inner">
-						<div class="balance-cell"><div class="label">Used</div><div class="value" id="studyUsed">0</div></div>
-						<div class="balance-cell remain"><div class="label">Remain</div><div class="value" id="studyRemain">—</div></div>
-					</div>
-				</div>
-				<div class="balance-box" id="otherBalanceBox" style="display:none;">
 					<h3>Additional Leave</h3>
-					<div class="balance-box-inner">
-						<div class="balance-cell"><div class="label">Used</div><div class="value" id="otherUsed">0</div></div>
+					<div class="balance-total" id="studyTotalLine">Study total: <span id="studyEntitle">—</span> days</div>
+					<div class="balance-box-inner" id="additionalCells">
+						<div class="balance-cell study-cell"><div class="label">Study used</div><div class="value" id="studyUsed">0</div></div>
+						<div class="balance-cell remain study-cell"><div class="label">Study remain</div><div class="value" id="studyRemain">—</div></div>
+						<div class="balance-cell other-cell"><div class="label">Additional used</div><div class="value" id="otherUsed">0</div></div>
 					</div>
 				</div>
 			</div>
@@ -2455,13 +2451,20 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		document.getElementById('studyUsed').textContent = fmtDayAmount(studyUsedDays);
 		document.getElementById('studyRemain').textContent = fmtDayAmount(Math.max(0, ent.studyDays - studyUsedDays));
 		document.getElementById('otherUsed').textContent = fmtDayAmount(otherUsedDays);
+		// The Additional Leave box holds study leave (if the year has any) and other additional
+		// leave (no allowance, so shown only once some is taken).
+		const showStudy = ent.studyDays > 0 || studyUsedDays > 0;
+		const showOther = otherUsedDays > 0;
+		document.getElementById('studyTotalLine').style.display = showStudy ? '' : 'none';
+		const addCells = document.getElementById('additionalCells');
+		addCells.querySelectorAll('.study-cell').forEach(c => { c.style.display = showStudy ? '' : 'none'; });
+		addCells.querySelector('.other-cell').style.display = showOther ? '' : 'none';
+		addCells.style.gridTemplateColumns = 'repeat(' + ((showStudy ? 2 : 0) + (showOther ? 1 : 0) || 1) + ', 1fr)';
 		// Show only the leave types this year has days for (or that were already taken).
-		// Other leave has no allowance, so it shows only once some is taken.
 		const shown = [
 			['annualBalanceBox', annualTotal > 0 || annualUsed > 0],
 			['casualBalanceBox', ent.casualDays > 0 || casualUsedDays > 0],
-			['studyBalanceBox', ent.studyDays > 0 || studyUsedDays > 0],
-			['otherBalanceBox', otherUsedDays > 0]
+			['studyBalanceBox', showStudy || showOther]
 		];
 		shown.forEach(([id, show]) => { document.getElementById(id).style.display = show ? '' : 'none'; });
 		document.getElementById('noLeaveAllocatedMsg').style.display = shown.some(x => x[1]) ? 'none' : '';
