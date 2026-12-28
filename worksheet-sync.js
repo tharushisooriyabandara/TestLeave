@@ -310,9 +310,10 @@ function buildQuestionEmail(name, entries, baseUrl, entitlements, reminder) {
 }
 
 /**
- * Emails each linked person about leave still waiting for details: new days once, straight away.
- * With `reminders` (the morning cron only, so they arrive at the same time each day), days asked
- * before today get a reminder every day until the form is saved. reminded_on = last reminder date.
+ * Emails each linked person about leave still waiting for details. Whenever a sync finds new days,
+ * one email goes straight away listing every waiting day (new and older). With `reminders` (the
+ * morning cron only, so they arrive at the same time each day), a daily reminder lists every waiting
+ * day until all are filled in; an email already sent that day counts as its reminder.
  */
 async function sendTypeQuestions(pool, baseUrl, onlyUserId, { reminders = false } = {}) {
 	if (!emailConfigured()) return [];
@@ -326,22 +327,24 @@ async function sendTypeQuestions(pool, baseUrl, onlyUserId, { reminders = false 
 			"SELECT e.id, e.user_id, e.`date`, e.full_or_half, r.asked_on, r.reminded_on FROM leave_entries e " +
 			"LEFT JOIN leave_type_requests r ON r.entry_id = e.id WHERE e.user_id = ? AND e.type = 'pending' ORDER BY e.`date`",
 			[link.user_id]);
+		if (!pending.length) continue;
 		const fresh = pending.filter(e => !e.asked_on);
-		const due = !reminders ? [] : pending.filter(e => e.asked_on && String(e.asked_on).slice(0, 10) < today &&
+		const due = reminders && pending.some(e => e.asked_on && String(e.asked_on).slice(0, 10) < today &&
 			(!e.reminded_on || String(e.reminded_on).slice(0, 10) < today));
-		for (const [list, reminder] of [[fresh, false], [due, true]]) {
-			if (!list.length) continue;
-			const mail = buildQuestionEmail(link.name, list, baseUrl, link.leave_entitlements, reminder);
-			try {
-				await getTransporter().sendMail({ from: process.env.MAIL_FROM || process.env.SMTP_USER, to: link.email, ...mail });
-				for (const e of list) {
-					if (reminder) await pool.query('UPDATE leave_type_requests SET reminded_on = ? WHERE entry_id = ?', [today, e.id]);
-					else await pool.query('INSERT INTO leave_type_requests (entry_id, user_id, asked_on) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE asked_on = VALUES(asked_on)', [e.id, link.user_id, today]);
-				}
-				results.push({ user_id: link.user_id, email: link.email, status: 'sent', days: list.length, reminder });
-			} catch (err) {
-				results.push({ user_id: link.user_id, email: link.email, status: 'failed', reason: err.message, reminder });
+		// New days found → one email listing every day still waiting (new and older ones).
+		// Otherwise, the morning run sends the daily reminder, also listing every waiting day.
+		if (!fresh.length && !due) continue;
+		const reminder = !fresh.length;
+		const mail = buildQuestionEmail(link.name, pending, baseUrl, link.leave_entitlements, reminder);
+		try {
+			await getTransporter().sendMail({ from: process.env.MAIL_FROM || process.env.SMTP_USER, to: link.email, ...mail });
+			for (const e of pending) {
+				if (!e.asked_on) await pool.query('INSERT INTO leave_type_requests (entry_id, user_id, asked_on) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE asked_on = VALUES(asked_on)', [e.id, link.user_id, today]);
+				else await pool.query('UPDATE leave_type_requests SET reminded_on = ? WHERE entry_id = ?', [today, e.id]); // counts as today's reminder
 			}
+			results.push({ user_id: link.user_id, email: link.email, status: 'sent', days: pending.length, newDays: fresh.length, reminder });
+		} catch (err) {
+			results.push({ user_id: link.user_id, email: link.email, status: 'failed', reason: err.message, reminder });
 		}
 	}
 	return results;
