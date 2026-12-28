@@ -110,7 +110,8 @@ function fmtLongDate(iso) {
 
 function buildEmail(recipient, day, leave, covering) {
 	const subject = 'Leave and Covering Details – ' + fmtLongDate(day);
-	const greet = recipient.name ? 'Hi ' + recipient.name + ',' : 'Hi,';
+	const firstName = String(recipient.name || '').trim().split(/\s+/)[0]; // "Tharushi Sooriyabandara" → "Tharushi"
+	const greet = firstName ? 'Hi ' + firstName + ',' : 'Hi,';
 	const intro = 'Please find below the leave and covering details for today, ' + fmtLongDate(day) + '.';
 	const leaveLines = leave.map(x => x.name + ' – ' + x.length);
 	const coverLines = covering.map(x => x.name + ' – ' + x.length + ' (Covering leave for ' + fmtLongDate(x.leaveDate) + ')');
