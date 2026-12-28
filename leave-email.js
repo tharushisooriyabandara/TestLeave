@@ -123,15 +123,22 @@ function buildEmail(recipient, day, leave, covering) {
 	// drop or invert colours inherited from an outer box, which turned text white.
 	const TEXT = 'color:#1f2937;font-family:Segoe UI,Arial,sans-serif;font-size:14px;line-height:1.5;';
 	const p = (s, extra) => '<p style="margin:0 0 0.75rem;' + TEXT + (extra || '') + '">' + esc(s) + '</p>';
-	const list = lines => lines.length
-		? lines.map(l => p(l, 'margin:0 0 0.35rem;')).join('')
+	// Each section is a small table; every cell sets its own colours for the same reason.
+	const cell = 'padding:8px 12px;border:1px solid #e5e7eb;font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1f2937;background:#ffffff;text-align:left;vertical-align:top;';
+	const table = (headBg, headColor, heads, rows) => rows.length
+		? '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;margin:0 0 0.5rem;">' +
+			'<tr>' + heads.map(t => '<th style="' + cell + 'background:' + headBg + ';color:' + headColor + ';font-weight:600;">' + esc(t) + '</th>').join('') + '</tr>' +
+			rows.map(r => '<tr>' + r.map(v => '<td style="' + cell + '">' + esc(v) + '</td>').join('') + '</tr>').join('') +
+			'</table>'
 		: p('No one', 'margin:0 0 0.35rem;color:#6b7280;');
 	const h3 = (s, color) => '<h3 style="margin:1.25rem 0 0.5rem;font-family:Segoe UI,Arial,sans-serif;font-size:15px;color:' + color + ';">' + esc(s) + '</h3>';
 	const html = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background:#ffffff;">' +
-		'<tr><td style="padding:16px;background:#ffffff;' + TEXT + '"><div style="max-width:560px;">' +
+		'<tr><td style="padding:16px;background:#ffffff;' + TEXT + '"><div style="max-width:600px;">' +
 		p(greet) + p(intro) +
-		h3('On Leave Today', '#b4235a') + list(leaveLines) +
-		h3('Covering Today', '#15803d') + list(coverLines) +
+		h3('On Leave Today', '#b4235a') +
+		table('#fde4e8', '#9f1239', ['Name', 'Leave'], leave.map(x => [x.name, x.length])) +
+		h3('Covering Today', '#15803d') +
+		table('#dcf5e3', '#166534', ['Name', 'Cover time', 'Covering leave for'], covering.map(x => [x.name, x.length, fmtLongDate(x.leaveDate)])) +
 		'</div></td></tr></table>';
 	return { subject, text, html };
 }
