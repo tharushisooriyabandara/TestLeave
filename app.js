@@ -352,6 +352,15 @@ app.post('/api/leave-type/save', async (req, res) => {
 	const out = await worksheets.saveForm(pool, req.body);
 	res.status(out.status).json(out.json);
 });
+// Several leave days waiting: one form for all of them.
+app.get('/api/leave-type/bulk', async (req, res) => {
+	res.type('html').send(await worksheets.renderBulkForm(pool, req.query));
+});
+app.post('/api/leave-type/save-bulk', async (req, res) => {
+	await ensureLeaveTypes();
+	const out = await worksheets.saveBulkForm(pool, req.body);
+	res.status(out.status).json(out.json);
+});
 // One-click type buttons from emails sent before the form existed.
 app.get('/api/leave-type/choose', async (req, res) => {
 	res.type('html').send(await worksheets.chooseType(pool, req.query));
