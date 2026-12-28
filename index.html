@@ -273,6 +273,7 @@
 		.sb-ic { display: none; }
 		body.admin-layout .admin-sidebar { display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; width: 220px; background: var(--primary, #003366); padding: 1.1rem 0.75rem; gap: 0.2rem; z-index: 900; overflow-y: auto; box-shadow: 2px 0 8px rgba(0,0,0,0.12); }
 		body.admin-layout #mainApp { padding-left: 220px; }
+		body.admin-layout .user-bar { display: none; } /* the sidebar shows who is signed in */
 		.admin-sidebar .sb-title { color: #fff; font-weight: 700; font-size: 1.1rem; padding: 0 0.75rem; }
 		.admin-sidebar .sb-sub { color: rgba(255,255,255,0.65); font-size: 0.78rem; padding: 0 0.75rem 0.9rem; margin-bottom: 0.4rem; border-bottom: 1px solid rgba(255,255,255,0.15); }
 		.admin-sidebar .sb-items { display: flex; flex-direction: column; gap: 0.2rem; flex: 1; }
@@ -283,7 +284,6 @@
 		@media (max-width: 900px) {
 			body.admin-layout .admin-sidebar { position: static; width: auto; padding: 0.6rem; box-shadow: none; }
 			body.admin-layout #mainApp { padding-left: 0; }
-			.admin-sidebar .sb-sub { display: none; }
 			.admin-sidebar .sb-items { flex-direction: row; flex-wrap: wrap; }
 			.admin-sidebar .sb-items button { width: auto; }
 			.admin-sidebar #logoutBtn { margin-top: 0; border-top: 0; border-radius: 6px; padding-top: 0.6rem; }
@@ -677,7 +677,7 @@
 <div id="mainApp">
 <nav id="adminSidebar" class="admin-sidebar" aria-label="Admin menu">
 	<div class="sb-title">Leave Logs</div>
-	<div class="sb-sub">Admin menu</div>
+	<div class="sb-sub" id="sidebarName"></div>
 	<div class="sb-items"></div>
 </nav>
 <div class="user-bar">
@@ -961,6 +961,13 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		const main = document.getElementById('mainApp');
 		if (gate) gate.style.display = show ? 'none' : 'flex';
 		if (main) main.classList.toggle('visible', !!show);
+	}
+
+	/** The signed-in name, in the top bar and at the top of the admin sidebar. */
+	function setSignedInName(name) {
+		const a = document.getElementById('loggedInName'), b = document.getElementById('sidebarName');
+		if (a) a.textContent = name;
+		if (b) b.textContent = name;
 	}
 
 	// Admins get these buttons in the left sidebar; everyone else keeps Reset Profile and Switch user in the top bar.
@@ -1566,8 +1573,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 		if (profile.join_date && String(profile.join_date).length >= 10) {
 			setJoinDate(String(profile.join_date).slice(0, 10));
 		}
-		const nameEl = document.getElementById('loggedInName');
-		if (nameEl) nameEl.textContent = profile.name || profile.id;
+		setSignedInName(profile.name || profile.id);
 		updateAdminUi();
 		showMainApp(true);
 	}
@@ -1660,8 +1666,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			setJoinDate(joinDateVal);
 			const ji = document.getElementById('joinDateInput');
 			if (ji) ji.value = joinDateVal;
-			const nameEl = document.getElementById('loggedInName');
-			if (nameEl) nameEl.textContent = name;
+			setSignedInName(name);
 			if (patch.pin) {
 				sessionStorage.setItem(STORAGE_KEY_SESSION_PIN, pinNew);
 				showToast('Profile updated. Use your new PIN next time you sign in ✓');
@@ -1837,8 +1842,7 @@ Example leave_entitlements: [{"from":"2025-03-03","to":"2025-12-03","annual":0,"
 			}
 			if (id === getUserId()) {
 				setProfileName(name);
-				const nameEl = document.getElementById('loggedInName');
-				if (nameEl) nameEl.textContent = name;
+				setSignedInName(name);
 				if (patch.join_date) setJoinDate(patch.join_date);
 			}
 			openAdminEditUserModal(false);
